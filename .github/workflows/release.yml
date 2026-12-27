@@ -53,10 +53,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ github.ref_name }}"
-          $notes = @'
-          ### DPIbox (Windows x64)
-
-          - **Hazir Uygulama (`DPIbox-win-x64.zip`):** Ekstra kurulum (.NET vb.) gerektirmez. Klasore cikarip `DPIbox.exe` dosyasina tiklamaniz yeterlidir.
-          - **Kaynak Kodlari:** Asagidaki *Source code (zip)* baglantisindan tum proje ve kaynak kodlarini indirebilirsiniz.
-          '@
+          $notes = "### DPIbox $tag (Windows x64)`n`n- **Hazir Uygulama (DPIbox-win-x64.zip):** Ekstra kurulum (.NET vb.) gerektirmez. Klasore cikarip DPIbox.exe dosyasina tiklamaniz yeterlidir.`n- **Kaynak Kodlari:** Asagidaki Source code (zip) baglantisindan tum proje ve kaynak kodlarini indirebilirsiniz."
           gh release create $tag "DPIbox-win-x64.zip" --title "DPIbox $tag" --notes $notes
