@@ -6,6 +6,16 @@
 
 **DPIbox**, Windows için geliştirilmiş; tüm sistemi etkilemeden **sadece seçili uygulamalara (`.exe`) ve seçili web adreslerine** DPI bypass uygulayan hafif, mobil veri dostu bir ağ aracıdır.
 
+## İndirme
+
+| Seçenek | Açıklama | İndir |
+| :--- | :--- | :--- |
+| **Hazır Uygulama (Windows x64)** | Ekstra kurulum (.NET vb.) gerektirmez. ZIP'ten çıkarıp `DPIbox.exe`'ye tıklayarak hemen kullanabilirsiniz. | **[DPIbox-win-x64.zip İndir](https://github.com/berketerz/DPIbox/releases/latest/download/DPIbox-win-x64.zip)** |
+| **Kaynak Kodlarıyla Birlikte (Tüm Proje)** | Tüm C# kaynak kodları, testler ve proje dosyaları (`DPIbox.sln`). | **[Kaynak Kodunu İndir (.zip)](https://github.com/berketerz/DPIbox/archive/refs/heads/main.zip)** |
+| **Tüm Sürümler** | Eski ve güncel sürümlerin listesi. | **[GitHub Releases](https://github.com/berketerz/DPIbox/releases)** |
+
+> **Not:** WinDivert ağ sürücüsü için uygulama Yönetici (Administrator) izni ister. Windows 11'de *Smart App Control (Akıllı Uygulama Denetimi)* açıksa imzasız `.exe` dosyalarını engelleyebilir.
+
 ## Özellikler
 * **Uygulama & Domain Bazlı Hedefleme:** Tüm trafiği değiştirmek yerine yalnızca seçtiğiniz `.exe` uygulamalarına veya web adreslerine (alt domain'ler dahil) müdahale eder.
 * **Mobil Veri Dostu:** VPN değildir; yalnızca bağlantı açılışındaki ilk `TLS ClientHello` / `HTTP` paketini işler. Oyun içi UDP trafiğine, ses/video akışlarına ve gelen paketlere dokunmaz.

@@ -1,0 +1,62 @@
+name: Build and Release DPIbox
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run unit tests
+        shell: pwsh
+        run: |
+          dotnet build DPIbox.sln -c Release --nologo
+          dotnet tests/DPIbox.Tests/bin/Release/net10.0-windows/DPIbox.Tests.dll
+
+      - name: Publish self-contained Windows x64 app
+        shell: pwsh
+        run: |
+          dotnet publish src/DPIbox.App/DPIbox.App.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=None `
+            -p:DebugSymbols=false `
+            -o publish/DPIbox-win-x64
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "publish/DPIbox-win-x64/*" -DestinationPath "DPIbox-win-x64.zip" -Force
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $notes = @'
+          ### DPIbox (Windows x64)
+
+          - **Hazir Uygulama (`DPIbox-win-x64.zip`):** Ekstra kurulum (.NET vb.) gerektirmez. Klasore cikarip `DPIbox.exe` dosyasina tiklamaniz yeterlidir.
+          - **Kaynak Kodlari:** Asagidaki *Source code (zip)* baglantisindan tum proje ve kaynak kodlarini indirebilirsiniz.
+          '@
+          gh release create $tag "DPIbox-win-x64.zip" --title "DPIbox $tag" --notes $notes
