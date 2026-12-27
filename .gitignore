@@ -1,0 +1,19 @@
+# Build outputs
+bin/
+obj/
+out/
+
+# IDE & user files
+.vs/
+.vscode/
+*.user
+*.suo
+*.cache
+
+# Local runtime config & temp build caches
+dpibox.config.json
+.dotnet/
+.nuget/
+.appdata/
+.localappdata/
+DPIbox-Baslat.cmd
