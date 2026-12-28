@@ -1,5 +1,7 @@
+using System.Net.NetworkInformation;
 using DPIbox.Core.Engine;
 using DPIbox.Core.Models;
+using DPIbox.Core.Network;
 
 namespace DPIbox.App;
 
@@ -9,6 +11,7 @@ public sealed class MainForm : Form
     private DpiConfig _config;
 
     private readonly Button _btnToggle;
+    private readonly Button _btnAutoTune;
     private readonly Label _lblStatus;
     private readonly Label _lblStats;
     private readonly ComboBox _cmbMode;
@@ -17,6 +20,7 @@ public sealed class MainForm : Form
     private readonly CheckBox _chkBlockQuicCustom;
     private readonly CheckBox _chkDnsRedirect;
     private readonly CheckBox _chkAutoStart;
+    private readonly CheckBox _chkAutoTuneNewNet;
 
     private readonly CheckedListBox _lstProfiles;
     private readonly TextBox _txtProfileDetails;
@@ -37,6 +41,10 @@ public sealed class MainForm : Form
     private readonly bool _autoStart;
     private bool _allowVisible;
     private bool _suppressAutoStartEvent;
+    private bool _suppressControlEvents;
+    private bool _isAutoTuning;
+    private string _lastNetworkId = string.Empty;
+    private CancellationTokenSource? _netChangeCts;
 
     public MainForm(bool autoStart = false)
     {
@@ -74,14 +82,22 @@ public sealed class MainForm : Form
         {
             Text = "Baslat",
             Location = new Point(70, 16),
-            Size = new Size(110, 34)
+            Size = new Size(105, 34)
         };
         _btnToggle.Click += (_, _) => ToggleEngine();
+
+        _btnAutoTune = new Button
+        {
+            Text = "Otomatik Ayarla",
+            Location = new Point(182, 16),
+            Size = new Size(122, 34)
+        };
+        _btnAutoTune.Click += async (_, _) => await RunAutoTuneAsync(NetworkIdentity.GetCurrentNetworkId());
 
         _lblStatus = new Label
         {
             Text = "Durum: Kapali",
-            Location = new Point(190, 24),
+            Location = new Point(314, 24),
             AutoSize = true,
             Font = new Font(Font, FontStyle.Bold)
         };
@@ -99,13 +115,14 @@ public sealed class MainForm : Form
             Width = 310,
             DropDownStyle = ComboBoxStyle.DropDownList
         };
-        _cmbMode.Items.Add("Turkiye Ozel (WrongSeq + 2-Bayt Bolme - Onerilen)");
+        _cmbMode.Items.Add("Turkiye Ozel (WrongSeq + 2-Bayt Bolme)");
         _cmbMode.Items.Add("Turkiye Ozel 2 (WrongSeq + Ters Sira Bolme)");
         _cmbMode.Items.Add("Turkiye Agresif (Bozuk Checksum + 2-Bayt Bolme)");
+        _cmbMode.Items.Add("Turkiye Agresif 2 (Bozuk Checksum + Ters Sira)");
         _cmbMode.Items.Add("Temiz 2-Bayt Bolme (Sahte Paketsiz)");
         _cmbMode.Items.Add("Ters Sira 2-Bayt Bolme (Disorder)");
         int modeIdx = (int)_config.Mode;
-        _cmbMode.SelectedIndex = modeIdx >= 0 && modeIdx < _cmbMode.Items.Count ? modeIdx : 0;
+        _cmbMode.SelectedIndex = modeIdx >= 0 && modeIdx < _cmbMode.Items.Count ? modeIdx : 2;
         _cmbMode.SelectedIndexChanged += (_, _) => OnModeChanged();
 
         var lblTtl = new Label
@@ -125,7 +142,9 @@ public sealed class MainForm : Form
         };
         _numTtl.ValueChanged += (_, _) =>
         {
+            if (_suppressControlEvents) return;
             _config.FakeTtl = (byte)_numTtl.Value;
+            SaveCurrentNetworkPreset();
             SaveAndApplyConfig();
         };
 
@@ -170,16 +189,29 @@ public sealed class MainForm : Form
 
         _chkAutoStart = new CheckBox
         {
-            Text = "Windows acilisinda otomatik baslat (sistem tepsisinde aktif)",
+            Text = "Windows acilisinda otomatik baslat",
             Location = new Point(12, 122),
             AutoSize = true,
             Checked = StartupManager.IsEnabled()
         };
         _chkAutoStart.CheckedChanged += (_, _) => OnAutoStartChanged();
 
+        _chkAutoTuneNewNet = new CheckBox
+        {
+            Text = "Yeni agda otomatik ayarla",
+            Location = new Point(250, 122),
+            AutoSize = true,
+            Checked = _config.AutoTuneOnNewNetwork
+        };
+        _chkAutoTuneNewNet.CheckedChanged += (_, _) =>
+        {
+            _config.AutoTuneOnNewNetwork = _chkAutoTuneNewNet.Checked;
+            SaveAndApplyConfig();
+        };
+
         topPanel.Controls.AddRange(new Control[]
         {
-            picLogo, _btnToggle, _lblStatus, lblMode, _cmbMode, lblTtl, _numTtl, _chkBlockQuicCustom, _chkDnsRedirect, _cmbDnsServer, _chkAutoStart
+            picLogo, _btnToggle, _btnAutoTune, _lblStatus, lblMode, _cmbMode, lblTtl, _numTtl, _chkBlockQuicCustom, _chkDnsRedirect, _cmbDnsServer, _chkAutoStart, _chkAutoTuneNewNet
         });
 
         // Bottom stats bar
@@ -349,6 +381,9 @@ public sealed class MainForm : Form
         _showWindowListener.Start();
 
         PopulateListsFromConfig();
+        _lastNetworkId = NetworkIdentity.GetCurrentNetworkId();
+        ApplySavedPresetIfAvailable(_lastNetworkId);
+        NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
 
         if (_autoStart)
         {
@@ -417,8 +452,9 @@ public sealed class MainForm : Form
 
     private void OnModeChanged()
     {
-        if (_cmbMode.SelectedIndex < 0) return;
+        if (_suppressControlEvents || _cmbMode.SelectedIndex < 0) return;
         _config.Mode = (BypassMode)_cmbMode.SelectedIndex;
+        SaveCurrentNetworkPreset();
         SaveAndApplyConfig();
     }
 
@@ -441,6 +477,7 @@ public sealed class MainForm : Form
 
     private void OnDnsServerChanged()
     {
+        if (_suppressControlEvents) return;
         switch (_cmbDnsServer.SelectedIndex)
         {
             case 1:
@@ -457,6 +494,7 @@ public sealed class MainForm : Form
                 _config.DnsMode = DnsRedirectMode.CloudflareDoH;
                 break;
         }
+        SaveCurrentNetworkPreset();
         SaveAndApplyConfig();
         RestartEngineIfRunning();
     }
@@ -540,6 +578,8 @@ public sealed class MainForm : Form
 
     private void ToggleEngine()
     {
+        if (_isAutoTuning) return;
+
         if (_engine.IsRunning)
         {
             _engine.Stop();
@@ -557,6 +597,19 @@ public sealed class MainForm : Form
             return;
         }
 
+        string netId = NetworkIdentity.GetCurrentNetworkId();
+        _lastNetworkId = netId;
+
+        if (ApplySavedPresetIfAvailable(netId))
+        {
+            AppendLogSafe($"[{DateTime.Now:HH:mm:ss}] [Ag] Kayitli ayar yuklendi ({_config.Mode}, TTL={_config.FakeTtl}, {_config.DnsMode}).");
+        }
+        else if (_config.AutoTuneOnNewNetwork)
+        {
+            _ = RunAutoTuneAsync(netId);
+            return;
+        }
+
         try
         {
             _engine.Start(_config);
@@ -569,6 +622,173 @@ public sealed class MainForm : Form
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
         }
+    }
+
+    private async Task RunAutoTuneAsync(string networkId)
+    {
+        if (_isAutoTuning) return;
+        _isAutoTuning = true;
+        SetTuningUiState(true);
+
+        try
+        {
+            var result = await AutoTuner.RunAsync(_engine, _config, AppendLogSafe);
+
+            _config.Mode = result.Mode;
+            _config.FakeTtl = result.FakeTtl;
+            _config.DnsMode = result.DnsMode;
+            _config.RedirectDnsIp = result.RedirectDnsIp;
+            _config.RedirectDnsPort = result.RedirectDnsPort;
+
+            if (result.Success)
+                SaveNetworkPreset(networkId);
+
+            SaveAndApplyConfig();
+            SyncControlsFromConfig();
+        }
+        catch (Exception ex)
+        {
+            AppendLogSafe($"[{DateTime.Now:HH:mm:ss}] [Oto-Ayar] Hata: {ex.Message}");
+            if (!_autoStart)
+            {
+                MessageBox.Show(
+                    ex.Message,
+                    "DPIbox Otomatik Ayar Hatasi",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+        finally
+        {
+            _isAutoTuning = false;
+            SetTuningUiState(false);
+        }
+    }
+
+    private void SetTuningUiState(bool tuning)
+    {
+        if (InvokeRequired)
+        {
+            BeginInvoke(() => SetTuningUiState(tuning));
+            return;
+        }
+
+        _btnToggle.Enabled = !tuning;
+        _btnAutoTune.Enabled = !tuning;
+        _cmbMode.Enabled = !tuning;
+        _numTtl.Enabled = !tuning;
+        _cmbDnsServer.Enabled = !tuning;
+        if (tuning)
+        {
+            _lblStatus.Text = "Durum: Otomatik ayar araniyor...";
+            _trayIcon.Text = "DPIbox - Otomatik ayar...";
+        }
+        else
+        {
+            OnEngineStateChangedSafe(_engine.IsRunning);
+        }
+    }
+
+    private void SyncControlsFromConfig()
+    {
+        if (InvokeRequired)
+        {
+            BeginInvoke(SyncControlsFromConfig);
+            return;
+        }
+
+        _suppressControlEvents = true;
+        try
+        {
+            int mIdx = (int)_config.Mode;
+            if (mIdx >= 0 && mIdx < _cmbMode.Items.Count)
+                _cmbMode.SelectedIndex = mIdx;
+            _numTtl.Value = Math.Clamp(_config.FakeTtl, (byte)1, (byte)15);
+            int dIdx = (int)_config.DnsMode;
+            if (dIdx >= 0 && dIdx < _cmbDnsServer.Items.Count)
+                _cmbDnsServer.SelectedIndex = dIdx;
+            _chkDnsRedirect.Checked = _config.EnableSelectiveDnsRedirect;
+        }
+        finally
+        {
+            _suppressControlEvents = false;
+        }
+    }
+
+    private bool ApplySavedPresetIfAvailable(string networkId)
+    {
+        if (string.IsNullOrWhiteSpace(networkId)) return false;
+        if (!_config.NetworkPresets.TryGetValue(networkId, out var preset))
+            return false;
+
+        _config.Mode = preset.Mode;
+        _config.FakeTtl = preset.FakeTtl;
+        _config.DnsMode = preset.DnsMode;
+        _config.RedirectDnsIp = preset.RedirectDnsIp;
+        _config.RedirectDnsPort = preset.RedirectDnsPort;
+        SyncControlsFromConfig();
+        return true;
+    }
+
+    private void SaveCurrentNetworkPreset()
+    {
+        string netId = NetworkIdentity.GetCurrentNetworkId();
+        SaveNetworkPreset(netId);
+    }
+
+    private void SaveNetworkPreset(string networkId)
+    {
+        if (string.IsNullOrWhiteSpace(networkId)) return;
+        _config.NetworkPresets[networkId] = new NetworkPreset
+        {
+            Mode = _config.Mode,
+            FakeTtl = _config.FakeTtl,
+            DnsMode = _config.DnsMode,
+            RedirectDnsIp = _config.RedirectDnsIp,
+            RedirectDnsPort = _config.RedirectDnsPort,
+            SavedAtUtc = DateTime.UtcNow
+        };
+    }
+
+    private void OnNetworkAddressChanged(object? sender, EventArgs e)
+    {
+        if (_exiting || !_engine.IsRunning || _isAutoTuning)
+            return;
+
+        _netChangeCts?.Cancel();
+        _netChangeCts = new CancellationTokenSource();
+        var token = _netChangeCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(3500, token).ConfigureAwait(false);
+                if (_exiting || !_engine.IsRunning || _isAutoTuning)
+                    return;
+
+                string newNetId = NetworkIdentity.GetCurrentNetworkId();
+                if (newNetId.Equals(_lastNetworkId, StringComparison.OrdinalIgnoreCase))
+                    return;
+
+                _lastNetworkId = newNetId;
+                AppendLogSafe($"[{DateTime.Now:HH:mm:ss}] [Ag] Ag degisikligi algilandi.");
+
+                if (ApplySavedPresetIfAvailable(newNetId))
+                {
+                    AppendLogSafe($"[{DateTime.Now:HH:mm:ss}] [Ag] Bu ag icin kayitli ayar uygulandi ({_config.Mode}, TTL={_config.FakeTtl}).");
+                    SaveAndApplyConfig();
+                    RestartEngineIfRunning();
+                }
+                else if (_config.AutoTuneOnNewNetwork)
+                {
+                    await RunAutoTuneAsync(newNetId).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }, token);
     }
 
     private void OnEngineStateChangedSafe(bool running)
@@ -640,6 +860,9 @@ public sealed class MainForm : Form
         }
 
         _exiting = true;
+        NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
+        _netChangeCts?.Cancel();
+        _netChangeCts?.Dispose();
         _showWindowEvent.Set();
         _statsTimer.Stop();
         _engine.Dispose();

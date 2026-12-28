@@ -105,6 +105,13 @@ Assert(matcher.Match("chrome.exe", "sub.example.org").IsMatch, "Custom domain su
 Assert(!matcher.Match("chrome.exe", "google.com").IsMatch, "Unrelated app + domain NOT matched (untouched)");
 Assert(!matcher.Match("notepad.exe", "youtube.com").IsMatch, "Unrelated traffic NOT matched (untouched)");
 
+// 6. AutoTuner & NetworkIdentity tests
+string netId = NetworkIdentity.GetCurrentNetworkId();
+Assert(!string.IsNullOrWhiteSpace(netId), $"NetworkIdentity returned non-empty id: '{netId}'");
+Assert(AutoTuner.PickProbeHost(cfg) == "discord.com" || AutoTuner.PickProbeHost(cfg) == "www.roblox.com",
+    $"AutoTuner probe host picked cleanly: '{AutoTuner.PickProbeHost(cfg)}'");
+Assert(AutoTuner.Candidates.Length >= 10, $"AutoTuner has {AutoTuner.Candidates.Length} ordered bypass candidates");
+
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;
 

@@ -405,7 +405,7 @@ public sealed class DpiEngine : IDisposable
             WinDivertNative.Send(_handle, fake, (uint)fake.Length, out _, ref fakeAddr);
             Interlocked.Add(ref _extraOverheadBytes, fake.Length);
         }
-        else if (mode == BypassMode.TurkeyBadChecksum)
+        else if (mode == BypassMode.TurkeyBadChecksum || mode == BypassMode.TurkeyBadChecksumDisorder)
         {
             var fake = PacketSplitter.BuildFakePacket(originalPacket, parsed, _config.FakeTtl, useWrongSeq: false);
             var fakeAddr = addr;
@@ -420,7 +420,7 @@ public sealed class DpiEngine : IDisposable
         WinDivertNative.HelperCalcChecksums(part1, (uint)part1.Length, ref addr1, (ulong)WinDivertChecksumFlags.All);
         WinDivertNative.HelperCalcChecksums(part2, (uint)part2.Length, ref addr2, (ulong)WinDivertChecksumFlags.All);
 
-        if (mode == BypassMode.DisorderSniSplit || mode == BypassMode.TurkeyWrongSeqDisorder)
+        if (mode == BypassMode.DisorderSniSplit || mode == BypassMode.TurkeyWrongSeqDisorder || mode == BypassMode.TurkeyBadChecksumDisorder)
         {
             WinDivertNative.Send(_handle, part2, (uint)part2.Length, out _, ref addr2);
             WinDivertNative.Send(_handle, part1, (uint)part1.Length, out _, ref addr1);

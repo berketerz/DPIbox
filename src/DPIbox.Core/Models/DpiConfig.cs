@@ -17,19 +17,24 @@ public enum BypassMode
     TurkeyWrongSeqDisorder = 1,
 
     /// <summary>
-    /// Decoy TLS ClientHello with corrupted TCP checksum + 2-byte split (fallback for older DPI boxes).
+    /// Decoy TLS ClientHello with corrupted TCP checksum + 2-byte split.
     /// </summary>
     TurkeyBadChecksum = 2,
 
     /// <summary>
+    /// Decoy TLS ClientHello with corrupted TCP checksum + Reverse-order (Disorder) 2-byte split (great for Superonline / strict ISPs).
+    /// </summary>
+    TurkeyBadChecksumDisorder = 3,
+
+    /// <summary>
     /// Splits TLS ClientHello at byte 2 (~40 bytes overhead, zero fake packets, CDN-safe).
     /// </summary>
-    CleanSniSplit = 3,
+    CleanSniSplit = 4,
 
     /// <summary>
     /// Splits TLS ClientHello at byte 2 and sends the 2nd segment first (zero fake packets).
     /// </summary>
-    DisorderSniSplit = 4
+    DisorderSniSplit = 5
 }
 
 public sealed class AppProfile
@@ -50,6 +55,16 @@ public enum DnsRedirectMode
     OpenDnsUdp5353 = 2
 }
 
+public sealed class NetworkPreset
+{
+    public BypassMode Mode { get; set; } = BypassMode.TurkeyBadChecksum;
+    public byte FakeTtl { get; set; } = 4;
+    public DnsRedirectMode DnsMode { get; set; } = DnsRedirectMode.CloudflareDoH;
+    public string RedirectDnsIp { get; set; } = "77.88.8.8";
+    public ushort RedirectDnsPort { get; set; } = 1253;
+    public DateTime SavedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
 public sealed class DpiConfig
 {
     public BypassMode Mode { get; set; } = BypassMode.TurkeyBadChecksum;
@@ -59,7 +74,9 @@ public sealed class DpiConfig
     public DnsRedirectMode DnsMode { get; set; } = DnsRedirectMode.CloudflareDoH;
     public string RedirectDnsIp { get; set; } = "77.88.8.8";
     public ushort RedirectDnsPort { get; set; } = 1253;
+    public bool AutoTuneOnNewNetwork { get; set; } = true;
     public bool MinimizeToTray { get; set; } = true;
+    public Dictionary<string, NetworkPreset> NetworkPresets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<AppProfile> Profiles { get; set; } = new();
     public List<string> CustomApps { get; set; } = new();
     public List<string> CustomDomains { get; set; } = new();
