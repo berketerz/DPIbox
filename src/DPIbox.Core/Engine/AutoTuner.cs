@@ -52,11 +52,12 @@ public static class AutoTuner
         Action<string>? onProgress = null,
         CancellationToken ct = default)
     {
-        string probeHost = PickProbeHost(config);
-        onProgress?.Invoke($"[Oto-Ayar] Ag test ediliyor (hedef: {probeHost})...");
+        var probeHosts = PickProbeHosts(config);
+        string primaryHost = probeHosts[0];
+        onProgress?.Invoke($"[Oto-Ayar] Ag test ediliyor (hedefler: {string.Join(", ", probeHosts)})...");
 
         // Step 1: Probe fastest working DNS (Cloudflare DoH -> Yandex UDP 1253 -> OpenDNS UDP 5353)
-        var (dnsMode, dnsIp, dnsPort) = await ProbeBestDnsAsync(probeHost, onProgress, ct).ConfigureAwait(false);
+        var (dnsMode, dnsIp, dnsPort) = await ProbeBestDnsAsync(primaryHost, onProgress, ct).ConfigureAwait(false);
         config.EnableSelectiveDnsRedirect = true;
         config.DnsMode = dnsMode;
         config.RedirectDnsIp = dnsIp;
@@ -70,11 +71,18 @@ public static class AutoTuner
         // Give WinDivert flow/network threads a brief moment to settle
         await Task.Delay(250, ct).ConfigureAwait(false);
 
-        // Step 2: Resolve probeHost cleanly through the active DPIbox DNS
-        IPAddress? targetIp = await ResolveHostIpv4Async(probeHost, ct).ConfigureAwait(false);
-        if (targetIp == null)
+        // Step 2: Resolve all probe hosts cleanly through the active DPIbox DNS
+        var resolvedTargets = new List<(string Host, IPAddress Ip)>();
+        foreach (var h in probeHosts)
         {
-            onProgress?.Invoke($"[Oto-Ayar] DNS cozulemedi ({probeHost}), varsayilan ayar korundu.");
+            var ip = await ResolveHostIpv4Async(h, ct).ConfigureAwait(false);
+            if (ip != null)
+                resolvedTargets.Add((h, ip));
+        }
+
+        if (resolvedTargets.Count == 0)
+        {
+            onProgress?.Invoke($"[Oto-Ayar] DNS cozulemedi ({primaryHost}), varsayilan ayar korundu.");
             return new AutoTuneResult
             {
                 Success = false,
@@ -87,7 +95,7 @@ public static class AutoTuner
             };
         }
 
-        // Step 3: Probe DPI bypass candidates in order using lightweight TLS-handshake-only checks
+        // Step 3: Probe DPI bypass candidates; ALL resolved targets must pass TLS handshake
         foreach (var (mode, ttl) in Candidates)
         {
             ct.ThrowIfCancellationRequested();
@@ -98,8 +106,11 @@ public static class AutoTuner
 
             onProgress?.Invoke($"[Oto-Ayar] Deneniyor: {mode} (TTL={ttl})...");
 
-            bool ok = await ProbeTlsHandshakeAsync(targetIp, probeHost, timeoutMs: 2200, ct).ConfigureAwait(false);
-            if (ok)
+            var tasks = resolvedTargets.Select(t => ProbeTlsHandshakeAsync(t.Ip, t.Host, timeoutMs: 2200, ct)).ToArray();
+            var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+            bool allOk = results.All(r => r);
+
+            if (allOk)
             {
                 string summary = $"Bulundu: {mode}, TTL={ttl}, DNS={dnsMode}";
                 onProgress?.Invoke($"[Oto-Ayar] BASARILI! {summary}");
@@ -129,24 +140,30 @@ public static class AutoTuner
         };
     }
 
-    public static string PickProbeHost(DpiConfig config)
+    public static List<string> PickProbeHosts(DpiConfig config)
     {
+        var hosts = new List<string>();
         foreach (var p in config.Profiles)
         {
             if (!p.Enabled) continue;
-            if (p.Id.Equals("discord", StringComparison.OrdinalIgnoreCase))
-                return "discord.com";
             if (p.Id.Equals("roblox", StringComparison.OrdinalIgnoreCase))
-                return "www.roblox.com";
-            if (p.Domains.Count > 0)
-                return p.Domains[0];
+                hosts.Add("apis.roblox.com");
+            else if (p.Id.Equals("discord", StringComparison.OrdinalIgnoreCase))
+                hosts.Add("discord.com");
+            else if (p.Domains.Count > 0)
+                hosts.Add(p.Domains[0]);
         }
 
-        if (config.CustomDomains.Count > 0)
-            return TargetMatcher.NormalizeDomain(config.CustomDomains[0]);
+        if (hosts.Count == 0 && config.CustomDomains.Count > 0)
+            hosts.Add(TargetMatcher.NormalizeDomain(config.CustomDomains[0]));
 
-        return "discord.com";
+        if (hosts.Count == 0)
+            hosts.Add("discord.com");
+
+        return hosts;
     }
+
+    public static string PickProbeHost(DpiConfig config) => PickProbeHosts(config)[0];
 
     private static async Task<(DnsRedirectMode Mode, string Ip, ushort Port)> ProbeBestDnsAsync(
         string host,
@@ -235,7 +252,15 @@ public static class AutoTuner
                 TargetHost = sniHost
             }, timeoutCts.Token).ConfigureAwait(false);
 
-            return ssl.IsAuthenticated;
+            if (!ssl.IsAuthenticated)
+                return false;
+
+            // Send a tiny HTTP HEAD request and verify the server actually replies (catches post-ClientHello DPI resets)
+            byte[] req = Encoding.ASCII.GetBytes($"HEAD / HTTP/1.1\r\nHost: {sniHost}\r\nConnection: close\r\n\r\n");
+            await ssl.WriteAsync(req, timeoutCts.Token).ConfigureAwait(false);
+            var respBuf = new byte[16];
+            int read = await ssl.ReadAsync(respBuf, timeoutCts.Token).ConfigureAwait(false);
+            return read >= 5 && respBuf[0] == (byte)'H' && respBuf[1] == (byte)'T' && respBuf[2] == (byte)'T' && respBuf[3] == (byte)'P';
         }
         catch
         {

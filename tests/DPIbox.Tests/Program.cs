@@ -108,8 +108,9 @@ Assert(!matcher.Match("notepad.exe", "youtube.com").IsMatch, "Unrelated traffic 
 // 6. AutoTuner & NetworkIdentity tests
 string netId = NetworkIdentity.GetCurrentNetworkId();
 Assert(!string.IsNullOrWhiteSpace(netId), $"NetworkIdentity returned non-empty id: '{netId}'");
-Assert(AutoTuner.PickProbeHost(cfg) == "discord.com" || AutoTuner.PickProbeHost(cfg) == "www.roblox.com",
-    $"AutoTuner probe host picked cleanly: '{AutoTuner.PickProbeHost(cfg)}'");
+var probeHosts = AutoTuner.PickProbeHosts(cfg);
+Assert(probeHosts.Contains("apis.roblox.com") && probeHosts.Contains("discord.com"),
+    $"AutoTuner probe hosts include Roblox API + Discord: '{string.Join(", ", probeHosts)}'");
 Assert(AutoTuner.Candidates.Length >= 10, $"AutoTuner has {AutoTuner.Candidates.Length} ordered bypass candidates");
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
