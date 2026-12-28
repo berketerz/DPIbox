@@ -320,6 +320,18 @@ public sealed class MainForm : Form
                     PerformUninstall();
                     break;
 
+                case "openGithub":
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = "https://github.com/berketerz/DPIbox",
+                            UseShellExecute = true
+                        });
+                    }
+                    catch { }
+                    break;
+
                 case "getRunningApps":
                     PushRunningAppsToUi();
                     break;

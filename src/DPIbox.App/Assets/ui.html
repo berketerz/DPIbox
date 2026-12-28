@@ -145,6 +145,9 @@ input[type=text]{flex:1;height:34px;border-radius:999px;padding:0 14px;outline-o
 .menu button{display:block;width:100%;text-align:left;padding:6px 10px;border-radius:7px;font-size:12.5px}
 .menu button:hover{background:var(--line)}
 footer{grid-column:1/-1;display:flex;align-items:center;gap:9px;padding:0 14px;border-top:1px solid var(--line);background:rgba(255,255,255,.025);color:var(--mut);font-size:11px;font-variant-numeric:tabular-nums}
+.gh-link{margin-left:auto;display:inline-flex;align-items:center;gap:5px;color:var(--mut);font-size:11px;font-weight:500;padding:2px 7px;border-radius:999px;transition:color .15s,background .15s}
+.gh-link:hover{color:#EDEDF0;background:rgba(255,255,255,.08)}
+.gh-link svg{width:13px;height:13px;fill:currentColor;stroke:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -210,7 +213,7 @@ footer{grid-column:1/-1;display:flex;align-items:center;gap:9px;padding:0 14px;b
   <div class="term" id="term"></div>
  </section>
 </main>
-<footer><span><span id="ftBypass">Bypassed</span>: <span id="nb">0</span></span>•<span>DNS: <span id="nd">0</span></span>•<span>QUIC: <span id="nq">0</span></span>•<span><span id="ftData">Extra Data</span>: <span id="kb">0 B</span></span></footer>
+<footer><span><span id="ftBypass">Bypassed</span>: <span id="nb">0</span></span>•<span>DNS: <span id="nd">0</span></span>•<span>QUIC: <span id="nq">0</span></span>•<span><span id="ftData">Extra Data</span>: <span id="kb">0 B</span></span><button class="gh-link" id="btnGithub" title="github.com/berketerz/DPIbox"><svg viewBox="0 0 24 24"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.95c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.76 0c2.19-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>berketerz</button></footer>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -354,6 +357,7 @@ $("swDnsEnabled").onclick=()=>post({type:"setDnsEnabled",value:$("swDnsEnabled")
 $("swBlockQuic").onclick=()=>post({type:"setBlockQuic",value:$("swBlockQuic").ariaChecked!=="true"});
 $("swMinTray").onclick=()=>post({type:"setMinimizeToTray",value:$("swMinTray").ariaChecked!=="true"});
 $("btnUninstall").onclick=()=>post({type:"uninstall"});
+$("btnGithub").onclick=()=>post({type:"openGithub"});
 
 $("pick").onclick=()=>{
  const m=$("menu");
