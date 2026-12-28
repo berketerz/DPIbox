@@ -1,41 +1,45 @@
-<div align="center">
+# <img src="src/DPIbox.App/Assets/dpibox.png" alt="" width="28" /> DPIbox
 
-<img src="src/DPIbox.App/Assets/dpibox.png" alt="DPIbox" width="84" />
+DPIbox, DPI engelini yalnızca seçtiğiniz uygulamalar ve siteler için aşan bir Windows aracıdır. VPN değildir, seçmediğiniz trafiğe dokunmaz.
 
-# DPIbox
-
-Sadece seçili uygulama ve web sitelerine uygulanan, mobil veri dostu Windows DPI aracı.
-
-[Hazır Uygulamayı İndir (Win x64)](https://github.com/berketerz/DPIbox/releases/latest/download/DPIbox-win-x64.zip) · [Kaynak Kodunu İndir (.zip)](https://github.com/berketerz/DPIbox/archive/refs/heads/main.zip) · [Sürümler](https://github.com/berketerz/DPIbox/releases)
-
-</div>
-
----
-
-## Ne Yapar?
-
-- **Hedef Odaklı:** Tüm bilgisayarı değil, yalnızca seçtiğiniz `.exe` uygulamalarını ve domain'leri işler. Diğer trafiğe dokunmaz.
-- **Akıllı Ayar:** Bağlı olduğunuz ağda çalışan en uygun DNS, Mod ve TTL ayarını birkaç saniyede bulur ve o ağ için hatırlar.
-- **Mobil Veri Dostu:** VPN değildir; yalnızca bağlantı başındaki ilk `TLS ClientHello` paketini böler (~40–160 bayt). 120 saniyelik yerel DoH önbelleği kullanır.
-- **Hazır Profiller:** Roblox (görsel CDN'leri dahil) ve Discord tek tıkla açılır; istediğiniz başka uygulama veya siteyi ekleyebilirsiniz.
-- **Arka Plan & Temiz Kaldırma:** Windows açılışında tepside sessizce başlayabilir; Ayarlar'dan WinDivert servisi dahil tek tıkla kaldırılabilir. İngilizce ve Türkçe destekler.
+**[İndir (Windows x64)](https://github.com/berketerz/DPIbox/releases/latest/download/DPIbox-win-x64.zip)** · [Tüm sürümler](https://github.com/berketerz/DPIbox/releases)
 
 ## Kurulum
 
-1. [DPIbox-win-x64.zip](https://github.com/berketerz/DPIbox/releases/latest/download/DPIbox-win-x64.zip) dosyasını indirip klasöre çıkarın *(ekstra .NET kurulumu gerekmez)*.
-2. `DPIbox.exe` dosyasını Yönetici olarak çalıştırıp **Başlat**'a basın.
+1. Zip dosyasını bir klasöre çıkarın. .NET kurmanız gerekmez.
+2. `DPIbox.exe` dosyasını yönetici olarak çalıştırın.
+3. **Başlat**'a basın.
 
-> Windows 11'de *Smart App Control* açıksa imzasız `.exe` dosyalarını engelleyebilir. Antivirüsünüz `WinDivert64.sys` dosyasını karantinaya alırsa klasörü istisnalara ekleyin.
+## Özellikler
 
-## Kaynak Koddan Derleme
+- Roblox (görsel CDN'leri dahil) ve Discord için hazır profiller vardır. Başka `.exe` dosyaları ve alan adları da ekleyebilirsiniz.
+- Otomatik ayar, bulunduğunuz ağda çalışan DNS, mod ve TTL değerlerini birkaç saniyede bulur ve o ağ için hatırlar.
+- İsterseniz Windows ile birlikte sistem tepsisinde açılır.
+- Arayüz Türkçe ve İngilizcedir.
 
-Gereksinimler: Windows 10/11 (x64) ve [.NET 10 SDK](https://dotnet.microsoft.com/).
+## Mobil veri kullanımı
+
+Trafik uzak bir sunucudan geçmez. DPIbox yalnızca bağlantının başındaki TLS ClientHello paketini böler; bunun ek yükü yaklaşık 40–160 bayttır. DNS yanıtları (DoH) 120 saniye önbellekte tutulur.
+
+## Sorun giderme
+
+**Uygulama açılmıyor:** Windows 11'deki Akıllı Uygulama Denetimi imzasız `.exe` dosyalarını engelleyebilir.
+
+**Antivirüs uyarı veriyor:** `WinDivert64.sys` karantinaya alınırsa DPIbox klasörünü istisnalara ekleyin. Bunu yalnızca dosyaları bu deponun sürümler sayfasından indirdiyseniz yapın.
+
+## Kaldırma
+
+Ayarlar'daki kaldırma seçeneği, WinDivert servisi dahil uygulamayı temizler.
+
+## Kaynaktan derleme
+
+Windows 10/11 (x64) ve [.NET 10 SDK](https://dotnet.microsoft.com/) gerekir.
 
 ```powershell
 dotnet build DPIbox.sln -c Release
 dotnet tests/DPIbox.Tests/bin/Release/net10.0-windows/DPIbox.Tests.dll
 ```
 
----
+## Teşekkür
 
-Paket yakalama için [WinDivert](https://github.com/basil00/WinDivert) (LGPLv3 / GPLv2) kullanılmıştır.
+Paket yakalama için [WinDivert](https://github.com/basil00/WinDivert) (LGPLv3 / GPLv2) kullanılır.
