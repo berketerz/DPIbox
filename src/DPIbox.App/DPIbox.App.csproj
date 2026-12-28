@@ -12,8 +12,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3179.45" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="Assets\dpibox.ico" LogicalName="DPIbox.App.Assets.dpibox.ico" />
     <EmbeddedResource Include="Assets\dpibox.png" LogicalName="DPIbox.App.Assets.dpibox.png" />
+    <EmbeddedResource Include="Assets\ui.html" LogicalName="DPIbox.App.Assets.ui.html" />
   </ItemGroup>
 
   <ItemGroup>

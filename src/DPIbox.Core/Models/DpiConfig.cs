@@ -76,6 +76,7 @@ public sealed class DpiConfig
     public ushort RedirectDnsPort { get; set; } = 1253;
     public bool AutoTuneOnNewNetwork { get; set; } = true;
     public bool MinimizeToTray { get; set; } = true;
+    public string Language { get; set; } = "en";
     public Dictionary<string, NetworkPreset> NetworkPresets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<AppProfile> Profiles { get; set; } = new();
     public List<string> CustomApps { get; set; } = new();

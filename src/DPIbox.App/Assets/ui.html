@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DPIbox</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0B0B0E;--side:#111115;--line:rgba(255,255,255,.08);--glass:rgba(255,255,255,.04);--hi:inset 0 1px 0 rgba(255,255,255,.08);--tx:#EDEDF0;--mut:#8E8E99;--acc:#00B894}
+*{box-sizing:border-box;margin:0;padding:0;user-select:none}
+body{background:#0B0B0E;color:var(--tx);font:13px/1.35 Manrope,-apple-system,"Segoe UI",sans-serif;width:100vw;height:100vh;overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer}
+input[type=text]{user-select:text}
+:focus-visible{outline:2px solid rgba(0,184,148,.8);outline-offset:2px}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.win{width:100vw;height:100vh;position:relative;isolation:isolate;display:grid;grid-template-columns:192px 1fr;grid-template-rows:1fr 28px;background:var(--bg);overflow:hidden}
+#blobs{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+aside{display:flex;flex-direction:column;background:linear-gradient(180deg,rgba(20,21,26,.78),rgba(13,14,18,.84));backdrop-filter:blur(26px);border-right:1px solid var(--line);padding:0 10px 12px}
+.brand{height:58px;display:flex;align-items:center;gap:11px;padding:0 6px;margin:0 -10px 14px;border-bottom:1px solid var(--line);cursor:grab;padding-left:14px;padding-right:14px}
+.brand:active{cursor:grabbing}
+.brand-logo{width:34px;height:34px;border-radius:9px;object-fit:contain;filter:drop-shadow(0 4px 10px rgba(0,0,0,.6));flex:none}
+.brand-txt{display:flex;flex-direction:column;min-width:0;line-height:1.1}
+.brand-name{font:700 16px/1.1 Manrope,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.03em;color:#F4F4F7}
+.brand-name span{color:#5EEAD4}
+.brand-ver{margin-top:2px;font:600 10px/1 Manrope,sans-serif;letter-spacing:.04em;color:rgba(255,255,255,.38)}
+.grp{font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:rgba(255,255,255,.32);padding:0 10px 7px}
+.grp-sep{height:1px;background:var(--line);margin:14px 8px 12px}
+.nav{display:flex;align-items:center;gap:10px;width:100%;height:36px;padding:0 12px;border-radius:999px;color:#9E9EA8;font-size:13px;font-weight:500;margin-bottom:3px;border:1px solid transparent;transition:background .16s,color .16s,border-color .16s}
+.nav svg{width:15px;height:15px;opacity:.75;transition:color .16s,opacity .16s}
+.nav:hover{background:rgba(255,255,255,.045);color:#E4E4EA}
+.nav:hover svg{opacity:1}
+.nav[aria-selected=true]{border-radius:999px;color:#fff;font-weight:600}
+.nav[aria-selected=true] svg{color:#5EEAD4;opacity:1}
+main{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0}
+#dotwave{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+main>header,main>section{position:relative;z-index:1}
+header{height:58px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px 0 20px;border-bottom:1px solid var(--line);cursor:grab}
+header:active{cursor:grabbing}
+header button{cursor:pointer}
+.glass,.card{background:linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.025));border:1px solid rgba(255,255,255,.11);box-shadow:var(--hi);backdrop-filter:blur(8px)}
+.state{display:flex;align-items:center;gap:10px;margin-right:auto}
+.puck{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.12);box-shadow:inset 0 1px 0 #ffffff40;flex:none}
+.state .puck{color:var(--mut)}
+.on .state .puck{background:#14B8A62b;color:#5EEAD4}
+.state b{display:block;font-size:13.5px}
+.state small{display:block;color:var(--mut);font-size:11px;font-variant-numeric:tabular-nums}
+.btn,.profile,.nav[aria-selected=true]{background:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.03) 55%,rgba(255,255,255,.055));border:1px solid rgba(255,255,255,.13);box-shadow:inset 1px 1px 0 #ffffff30,inset -1px -1px 0 #ffffff1c,0 8px 20px #0005}
+.btn{height:40px;padding:0 16px 0 4px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:9px;font-weight:600;font-size:12.5px;color:var(--tx);white-space:nowrap;transition:transform .15s,filter .2s,background .25s,border-color .25s}
+.btn:hover:not(:disabled){filter:brightness(1.18)}
+.btn:active:not(:disabled){transform:scale(.96)}
+.btn:disabled{opacity:.65;cursor:default}
+/* Sliding switch-style capsules for Auto-Tune and Start/Stop */
+.swbtn{position:relative;padding:0;justify-content:flex-start;overflow:hidden}
+.swbtn .puck{position:absolute;top:4px;left:4px;z-index:2;transition:transform .38s cubic-bezier(.34,1.45,.64,1),background .25s,color .25s}
+.swbtn .swlbl{display:block;width:100%;padding:0 14px 0 42px;text-align:center;transition:padding .32s cubic-bezier(.34,1.3,.64,1)}
+#tune{width:128px}
+#tune .puck svg{color:#5EEAD4;width:15px;height:15px}
+#tune.tuning{background:linear-gradient(180deg,rgba(20,184,166,.26),rgba(15,159,144,.12));border-color:rgba(94,234,212,.45)}
+#tune.tuning .puck{transform:translateX(88px);background:#14B8A6;color:#fff}
+#tune.tuning .puck svg{color:#fff}
+#tune.tuning .swlbl{padding:0 42px 0 14px}
+.power{width:108px}
+.power .puck{background:#14B8A6;color:#fff}
+.on .power{background:linear-gradient(180deg,rgba(20,184,166,.32),rgba(15,159,144,.14));border-color:rgba(94,234,212,.48)}
+.on .power .puck{transform:translateX(68px);background:#fff;color:#0B0B0E}
+.on .power .swlbl{padding:0 42px 0 14px}
+.power svg{width:14px;height:14px;stroke-width:2.2}
+#pick,#add,#addsite,#clear{height:34px;padding:0 15px}
+.wc{display:flex;align-self:flex-start;margin:6px 0 0 6px}
+.wc button{width:28px;height:24px;border-radius:6px;color:var(--mut);display:grid;place-items:center}
+.wc button:hover{background:var(--line);color:var(--tx)}
+.wc button:last-child:hover{background:#C42B1C;color:#fff}
+.wc svg{width:12px;height:12px}
+section{display:none;flex:1;min-height:0;overflow:auto;padding:16px 20px}
+section.show{display:block}
+section::-webkit-scrollbar,.term::-webkit-scrollbar{width:6px}
+section::-webkit-scrollbar-thumb,.term::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:3px}
+h1{font-size:18px;font-weight:650;letter-spacing:-.02em;margin-bottom:12px}
+.card{border-radius:18px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:12px;min-height:46px;padding:6px 14px}
+.row+.row{border-top:1px solid var(--line)}
+.row>.t{flex:1;min-width:0}
+.t b{display:block;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.t small{display:block;color:var(--mut);font-size:11.5px}
+.tile{width:30px;height:30px;border-radius:10px;border:1px solid var(--line);background:var(--glass);box-shadow:var(--hi);display:grid;place-items:center;color:#C5C5CE;font-weight:700;overflow:hidden;flex:none}
+.tile.big{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.08);font-size:17px;color:#EDEDF0}
+.tile.big.roblox{background:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.04))}
+.tile.big.discord{background:linear-gradient(145deg,rgba(88,101,242,.38),rgba(88,101,242,.14));border-color:rgba(88,101,242,.4)}
+.tile.big svg{width:23px;height:23px;stroke:none;fill:currentColor}
+.profile{display:flex;align-items:center;gap:13px;height:62px;padding:0 16px 0 7px;margin-bottom:9px;border-radius:999px}
+.profile .t{flex:1;min-width:0}
+.profile b{display:block;font-size:14px}
+.profile small{color:var(--mut);font-size:11.5px}
+.sw{width:50px;height:28px;border-radius:14px;border:1px solid transparent;position:relative;flex:none;background:linear-gradient(#26272e,#26272e) padding-box,linear-gradient(160deg,#ffffff70,#ffffff10 40%,#ffffff45) border-box;box-shadow:inset 0 2px 6px #0007;transition:background .25s}
+.sw[aria-checked=true]{background:linear-gradient(180deg,#0F9F90,#19C3AE) padding-box,linear-gradient(160deg,#ffffffa0,#ffffff20 40%,#ffffff70) border-box}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:11px;background:#fff;box-shadow:0 1px 4px #0006;transition:transform .25s cubic-bezier(.3,1.3,.5,1),width .2s,left .2s}
+.sw:active::after{width:28px}
+.sw[aria-checked=true]::after{transform:translateX(22px)}
+.sw[aria-checked=true]:active::after{left:-4px}
+.tri{display:grid;grid-template-columns:1.35fr .65fr 1.35fr;position:relative;z-index:20}
+.tri .dd{position:relative;padding:9px 14px 8px;min-width:0}
+.tri .dd+.dd{border-left:1px solid var(--line)}
+.dd-lbl{display:block;color:var(--mut);font-size:11.5px;margin-bottom:3px}
+.dd-btn{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;text-align:left;color:var(--tx);font-size:12.5px;font-weight:600;padding:2px 0;border-radius:6px;transition:color .15s}
+.dd-btn:hover:not(:disabled){color:#fff}
+.dd-btn:disabled{opacity:.5;cursor:default}
+.dd-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dd-btn svg{width:13px;height:13px;color:var(--mut);transition:transform .2s}
+.dd.open .dd-btn svg{transform:rotate(180deg);color:#5EEAD4}
+.dd-menu{position:absolute;left:4px;top:calc(100% + 6px);min-width:190px;z-index:50;padding:6px;border-radius:16px;background:linear-gradient(180deg,rgba(28,29,35,.94),rgba(17,18,22,.96));backdrop-filter:blur(26px);border:1px solid rgba(255,255,255,.14);box-shadow:inset 1px 1px 0 rgba(255,255,255,.22),inset -1px -1px 0 rgba(255,255,255,.08),0 18px 42px rgba(0,0,0,.75);display:flex;flex-direction:column;gap:2px}
+.dd-menu[hidden]{display:none}
+.dd:last-child .dd-menu{left:auto;right:4px;min-width:205px}
+.dd-menu.ttl-grid{left:50%;transform:translateX(-50%);min-width:132px;display:grid;grid-template-columns:repeat(2,1fr);gap:4px;padding:6px}
+.dd-menu.ttl-grid[hidden]{display:none}
+.dd-item{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;height:32px;padding:0 12px;border-radius:999px;font-size:12.5px;font-weight:500;color:#B8B8C2;text-align:left;border:1px solid transparent;transition:background .15s,border-color .15s,color .15s}
+.dd-item:hover{background:rgba(255,255,255,.07);color:#fff}
+.dd-item.sel{background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.04));border-color:rgba(255,255,255,.16);box-shadow:inset 1px 1px 0 rgba(255,255,255,.25),inset -1px -1px 0 rgba(255,255,255,.1);color:#fff;font-weight:600}
+.dd-item svg{width:13px;height:13px;stroke:#5EEAD4;opacity:0;flex:none}
+.dd-item.sel svg{opacity:1}
+.dd-menu.ttl-grid .dd-item{justify-content:center;padding:0 10px;height:30px}
+.dd-menu.ttl-grid .dd-item svg{display:none}
+.dd.inline{padding:0;min-width:136px}
+.dd.inline .dd-btn{height:32px;padding:0 12px;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.13);box-shadow:inset 1px 1px 0 #ffffff24}
+.dd.inline .dd-menu{left:auto;right:0;min-width:144px}
+.btn-danger{height:32px;padding:0 16px;border-radius:999px;font-size:12.5px;font-weight:600;color:#FCA5A5;background:linear-gradient(180deg,rgba(239,68,68,.2),rgba(185,28,28,.1));border:1px solid rgba(239,68,68,.38);box-shadow:inset 0 1px 0 rgba(255,255,255,.16);transition:filter .15s,transform .15s,background .15s}
+.btn-danger:hover{filter:brightness(1.2);background:linear-gradient(180deg,rgba(239,68,68,.32),rgba(185,28,28,.16))}
+.btn-danger:active{transform:scale(.96)}
+.bar{display:flex;gap:8px;margin-bottom:12px;align-items:center}
+.bar h1{margin:0 auto 0 0}
+.quiet{color:var(--mut);width:26px;height:26px;border-radius:7px;display:grid;place-items:center;flex:none}
+.quiet:hover{background:var(--line);color:var(--tx)}
+input[type=text]{flex:1;height:34px;border-radius:999px;padding:0 14px;outline-offset:0}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pill{display:flex;align-items:center;gap:6px;height:30px;padding:0 4px 0 13px;border-radius:15px}
+.pill .quiet{width:22px;height:22px;border-radius:11px}
+.hint{color:var(--mut);font-size:12px;margin:0 0 12px;min-height:16px}
+.empty{padding:16px;color:var(--mut);font-size:12px;text-align:center}
+.term{height:386px;border-radius:14px;background:rgba(8,8,10,.78);backdrop-filter:blur(14px);border:1px solid var(--line);box-shadow:var(--hi);padding:10px 14px;overflow:auto;font:11.5px/1.85 ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;white-space:pre-wrap;word-break:break-all;color:#B9B9C2;user-select:text}
+.term .line{margin-bottom:1px}
+.term .tag-doh{color:#5EEAD4;font-weight:600}
+.term .tag-bypass{color:#fff;font-weight:600}
+.term .tag-tune{color:#FCD34D;font-weight:600}
+.menu{position:absolute;right:0;top:38px;z-index:10;width:230px;max-height:260px;overflow:auto;border-radius:12px;padding:5px;background:#1B1B21f5;border:1px solid var(--line);box-shadow:var(--hi),0 16px 40px #000a}
+.menu button{display:block;width:100%;text-align:left;padding:6px 10px;border-radius:7px;font-size:12.5px}
+.menu button:hover{background:var(--line)}
+footer{grid-column:1/-1;display:flex;align-items:center;gap:9px;padding:0 14px;border-top:1px solid var(--line);background:rgba(255,255,255,.025);color:var(--mut);font-size:11px;font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="win" id="win">
+<canvas id="blobs" width="390" height="270" aria-hidden="true"></canvas>
+<aside>
+ <div class="brand" id="dragBrand"><img class="brand-logo" src="__DPIBOX_LOGO__" alt="DPIbox"><div class="brand-txt"><div class="brand-name">DPI<span>box</span></div><div class="brand-ver">v1.2.0</div></div></div>
+ <nav role="tablist" id="nav"></nav>
+</aside>
+<main>
+ <canvas id="dotwave" aria-hidden="true"></canvas>
+ <header id="dragHeader">
+  <div class="state" role="status"><span class="puck"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5"/></svg></span><span><b id="state">Off</b><small id="since">Not protected</small></span></div>
+  <button class="btn glass swbtn" id="tune"><span class="puck"><svg viewBox="0 0 24 24"><path d="M11 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 3v4M17 5h4"/></svg></span><span class="swlbl" id="tlabel">Auto-Tune</span></button>
+  <button class="btn power swbtn" id="power"><span class="puck"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 7a8 8 0 1 0 11.4 0"/></svg></span><span class="swlbl" id="plabel">Start</span></button>
+  <div class="wc"><button id="btnMin" aria-label="Minimize"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button id="btnClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+ </header>
+
+ <section class="show" id="profiles">
+  <h1 id="hProfiles">Profiles</h1>
+  <div id="profileList"></div>
+  <div class="card tri">
+   <div class="dd" id="ddMode"><span class="dd-lbl" id="lblMode">Mode</span><button class="dd-btn" id="btnMode"><span id="valMode">BadChecksum + Split</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><div class="dd-menu" id="menuMode" hidden></div></div>
+   <div class="dd" id="ddTtl"><span class="dd-lbl" id="lblTtl">TTL</span><button class="dd-btn" id="btnTtl"><span id="valTtl">4</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><div class="dd-menu ttl-grid" id="menuTtl" hidden></div></div>
+   <div class="dd" id="ddDns"><span class="dd-lbl" id="lblDns">DNS</span><button class="dd-btn" id="btnDns"><span id="valDns">Cloudflare DoH 1.1.1.1</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><div class="dd-menu" id="menuDns" hidden></div></div>
+  </div>
+  <div class="card">
+   <div class="row"><span class="t"><b id="lblAutoStart">Start with Windows</b></span><button class="sw" id="swAutoStart" role="switch" aria-checked="false"></button></div>
+   <div class="row"><span class="t"><b id="lblAutoTuneNet">Auto-Tune on New Network</b></span><button class="sw" id="swAutoTuneNet" role="switch" aria-checked="true"></button></div>
+  </div>
+ </section>
+
+ <section id="apps">
+  <div class="bar" style="position:relative"><h1 id="hApps">Apps</h1><button class="btn glass" id="pick">Pick Running App</button><button class="btn glass" id="add">Add .exe</button><div class="menu" id="menu" hidden></div></div>
+  <div class="card" id="applist"></div>
+ </section>
+
+ <section id="websites">
+  <h1 id="hWebsites">Websites</h1>
+  <div class="bar"><input type="text" class="glass" id="domain" placeholder="example.com" aria-label="Domain"><button class="btn glass" id="addsite">Add website</button></div>
+  <p class="hint" id="hint" aria-live="polite">Only listed apps and domains are processed. All other traffic is untouched.</p>
+  <div class="pills" id="pills"></div>
+ </section>
+
+ <section id="settings">
+  <h1 id="hSettings">Settings</h1>
+  <div class="card" style="position:relative;z-index:25">
+   <div class="row"><span class="t"><b id="lblLang">Language</b></span><div class="dd inline" id="ddLang"><button class="dd-btn" id="btnLang"><span id="valLang">English</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><div class="dd-menu" id="menuLang" hidden></div></div></div>
+  </div>
+  <div class="card">
+   <div class="row"><span class="t"><b id="lblDnsEn">Selective DNS Redirect</b></span><button class="sw" id="swDnsEnabled" role="switch" aria-checked="true"></button></div>
+   <div class="row"><span class="t"><b id="lblQuic">Block QUIC (UDP 443)</b></span><button class="sw" id="swBlockQuic" role="switch" aria-checked="true"></button></div>
+   <div class="row"><span class="t"><b id="lblMinTray">Minimize to Tray on Close</b></span><button class="sw" id="swMinTray" role="switch" aria-checked="true"></button></div>
+  </div>
+  <div class="card">
+   <div class="row"><span class="t"><b id="lblUninstall">Uninstall DPIbox</b></span><button class="btn-danger" id="btnUninstall">Uninstall</button></div>
+  </div>
+ </section>
+
+ <section id="log">
+  <div class="bar"><h1 id="hLog">Live Log</h1><button class="btn glass" id="clear">Clear log</button></div>
+  <div class="term" id="term"></div>
+ </section>
+</main>
+<footer><span><span id="ftBypass">Bypassed</span>: <span id="nb">0</span></span>•<span>DNS: <span id="nd">0</span></span>•<span>QUIC: <span id="nq">0</span></span>•<span><span id="ftData">Extra Data</span>: <span id="kb">0 B</span></span></footer>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const post=msg=>{if(window.chrome&&window.chrome.webview)window.chrome.webview.postMessage(msg)};
+const icon=d=>`<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+const X=icon("M6 6l12 12M18 6L6 18"),EXE=icon("M4 5h16v14H4zM4 9h16"),CHK=icon("M5 13l4 4L19 7");
+const ROBLOX_SVG=`<svg viewBox="0 0 24 24"><path d="M5.164 0L.16 18.928L18.836 24L23.84 5.072L5.164 0ZM14.086 14.374L9.622 13.194L10.802 8.73L15.266 9.91L14.086 14.374Z"/></svg>`;
+const DISCORD_SVG=`<svg viewBox="0 0 24 24"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>`;
+
+const MODE_OPTS=[[0,"WrongSeq + Split"],[1,"WrongSeq + Disorder"],[2,"BadChecksum + Split"],[3,"BadChecksum + Disorder"],[4,"Clean 2-Byte Split"],[5,"Disorder 2-Byte Split"]];
+const TTL_OPTS=[[2,"2"],[3,"3"],[4,"4"],[5,"5"],[6,"6"],[7,"7"],[8,"8"],[10,"10"]];
+const DNS_OPTS=[[0,"Cloudflare DoH 1.1.1.1"],[1,"Yandex UDP 77.88.8.8"],[2,"OpenDNS UDP 5353"]];
+const LANG_OPTS=[["en","English"],["tr","Türkçe"]];
+
+const I18N={
+ en:{
+  grpBypass:"Bypass",grpApp:"App",
+  navProfiles:"Profiles",navApps:"Apps",navWebsites:"Websites",navSettings:"Settings",navLog:"Live Log",
+  stOff:"Off",stNotProt:"Not protected",stProt:"Protected",stTuning:"Tuning…",stTesting:"Testing best DNS & TTL",
+  btnStart:"Start",btnStop:"Stop",btnTune:"Auto-Tune",
+  hProfiles:"Profiles",lblMode:"Mode",lblTtl:"TTL",lblDns:"DNS",
+  subRoblox:"CDN + QUIC Ready",subDiscord:"Voice + Media Ready",
+  lblAutoStart:"Start with Windows",subAutoStart:"Silently starts in system tray on boot",
+  lblAutoTuneNet:"Auto-Tune on New Network",subAutoTuneNet:"Automatically finds best settings per Wi-Fi / Hotspot",
+  hApps:"Apps",btnPick:"Pick Running App",btnAddExe:"Add .exe",
+  emptyApps:"No custom apps added yet. Built-in Roblox & Discord profiles are active in Profiles.",
+  hWebsites:"Websites",btnAddSite:"Add website",
+  hintSites:"Only listed apps and domains are processed. All other traffic is untouched.",
+  hSettings:"Settings",lblLang:"Language",subLang:"Choose interface language",
+  lblDnsEn:"Selective DNS Redirect",subDnsEn:"Use DoH / alt-port DNS only for selected targets",
+  lblQuic:"Block QUIC (UDP 443)",subQuic:"Forces matched targets to TCP/TLS 443 for reliable bypass",
+  lblMinTray:"Minimize to Tray on Close",subMinTray:"Keep DPIbox running in system tray when closing window",
+  lblUninstall:"Uninstall DPIbox",subUninstall:"Removes WinDivert service, auto-start, cache, and app files",btnUninstall:"Uninstall",
+  hLog:"Live Log",btnClear:"Clear log",
+  ftBypass:"Bypassed",ftData:"Extra Data"
+ },
+ tr:{
+  grpBypass:"Bypass",grpApp:"Uygulama",
+  navProfiles:"Profiller",navApps:"Uygulamalar",navWebsites:"Web Siteleri",navSettings:"Ayarlar",navLog:"Canlı Günlük",
+  stOff:"Kapalı",stNotProt:"Koruma kapalı",stProt:"Korunuyor",stTuning:"Aranıyor…",stTesting:"En iyi DNS ve TTL aranıyor",
+  btnStart:"Başlat",btnStop:"Durdur",btnTune:"Akıllı Ayar",
+  hProfiles:"Profiller",lblMode:"Mod",lblTtl:"TTL",lblDns:"DNS",
+  subRoblox:"Görsel CDN + QUIC Hazır",subDiscord:"Ses + Medya Hazır",
+  lblAutoStart:"Windows ile Başlat",subAutoStart:"Açılışta sistem tepsisinde sessizce başlar",
+  lblAutoTuneNet:"Yeni Ağda Akıllı Ayar",subAutoTuneNet:"Wi-Fi / Mobil Veri değişince en iyi ayarı bulur",
+  hApps:"Uygulamalar",btnPick:"Çalışan Uygulamadan Seç",btnAddExe:".exe Ekle",
+  emptyApps:"Henüz özel uygulama eklenmedi. Hazır Roblox ve Discord profilleri Profiller sekmesinde aktif.",
+  hWebsites:"Web Siteleri",btnAddSite:"Site Ekle",
+  hintSites:"Sadece listedeki uygulama ve siteler işlenir. Diğer tüm trafiğe dokunulmaz.",
+  hSettings:"Ayarlar",lblLang:"Dil",subLang:"Arayüz dilini seçin",
+  lblDnsEn:"Seçili DNS Yönlendirme",subDnsEn:"Sadece seçili hedefler için DoH / alternatif port DNS kullan",
+  lblQuic:"QUIC (UDP 443) Engelle",subQuic:"Seçili hedefleri sorunsuz bypass için TCP/TLS 443'e yönlendirir",
+  lblMinTray:"Kapatınca Tepsiye Küçült",subMinTray:"Pencere kapatıldığında DPIbox arka planda çalışmaya devam eder",
+  lblUninstall:"DPIbox'ı Kaldır",subUninstall:"WinDivert servisini, otomatik başlatmayı, önbelleği ve dosyaları siler",btnUninstall:"Kaldır",
+  hLog:"Canlı Günlük",btnClear:"Temizle",
+  ftBypass:"Bypass",ftData:"Ekstra Veri"
+ }
+};
+let lang="en";
+const T=k=>(I18N[lang]||I18N.en)[k]||k;
+
+function applyLang(){
+ const navKeys={profiles:"navProfiles",apps:"navApps",websites:"navWebsites",settings:"navSettings",log:"navLog"};
+ document.querySelectorAll(".nav").forEach(b=>{const k=b.dataset.tab;if(k&&navKeys[k])b.lastChild.textContent=T(navKeys[k])});
+ document.querySelectorAll(".grp").forEach((g,i)=>g.textContent=i===0?T("grpBypass"):T("grpApp"));
+ $("hProfiles").textContent=T("hProfiles");$("lblMode").textContent=T("lblMode");$("lblTtl").textContent=T("lblTtl");$("lblDns").textContent=T("lblDns");
+ $("lblAutoStart").textContent=T("lblAutoStart");
+ $("lblAutoTuneNet").textContent=T("lblAutoTuneNet");
+ $("hApps").textContent=T("hApps");$("pick").textContent=T("btnPick");$("add").textContent=T("btnAddExe");
+ $("hWebsites").textContent=T("hWebsites");$("addsite").textContent=T("btnAddSite");$("hint").textContent=T("hintSites");
+ $("hSettings").textContent=T("hSettings");$("lblLang").textContent=T("lblLang");
+ $("lblDnsEn").textContent=T("lblDnsEn");
+ $("lblQuic").textContent=T("lblQuic");
+ $("lblMinTray").textContent=T("lblMinTray");
+ $("lblUninstall").textContent=T("lblUninstall");$("btnUninstall").textContent=T("btnUninstall");
+ $("hLog").textContent=T("hLog");$("clear").textContent=T("btnClear");
+ $("ftBypass").textContent=T("ftBypass");$("ftData").textContent=T("ftData");
+}
+
+function closeAllDropdowns(){document.querySelectorAll(".dd").forEach(d=>{d.classList.remove("open");d.querySelector(".dd-menu").hidden=true})}
+function renderDropdown(ddId,menuId,valId,opts,currentVal,msgType){
+ const menu=$(menuId),valEl=$(valId);
+ const found=opts.find(o=>o[0]===currentVal)||opts[0];
+ valEl.textContent=found[1];
+ menu.innerHTML="";
+ for(const[v,label]of opts){
+  const b=document.createElement("button");
+  b.className="dd-item"+(v===currentVal?" sel":"");
+  b.innerHTML=`<span></span>${CHK}`;
+  b.firstChild.textContent=label;
+  b.onclick=ev=>{ev.stopPropagation();closeAllDropdowns();post({type:msgType,value:v})};
+  menu.append(b);
+ }
+}
+for(const[ddId,btnId,menuId]of[["ddMode","btnMode","menuMode"],["ddTtl","btnTtl","menuTtl"],["ddDns","btnDns","menuDns"],["ddLang","btnLang","menuLang"]]){
+ $(btnId).onclick=ev=>{
+  ev.stopPropagation();
+  const dd=$(ddId),m=$(menuId),wasOpen=!m.hidden;
+  closeAllDropdowns();
+  if(!wasOpen){dd.classList.add("open");m.hidden=false}
+ };
+}
+
+// Window dragging on header & brand
+for(const el of [$("dragHeader"),$("dragBrand")]){
+ el.addEventListener("mousedown",e=>{
+  if(e.button===0&&!e.target.closest("button,input,select,a"))post({type:"drag"});
+ });
+}
+$("btnMin").onclick=()=>post({type:"minimize"});
+$("btnClose").onclick=()=>post({type:"close"});
+
+// Sidebar navigation
+const tabs=[
+ ["profiles","Profiles","M12 3l9 5-9 5-9-5zM3 13l9 5 9-5","Bypass"],
+ ["apps","Apps","M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"],
+ ["websites","Websites","M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"],
+ ["settings","Settings","M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4","App"],
+ ["log","Live Log","M5 7l5 5-5 5M13 17h6"]
+];
+for(const[id,name,d,group]of tabs){
+ if(group){
+  if(id=="settings")$("nav").insertAdjacentHTML("beforeend",`<div class="grp-sep"></div>`);
+  $("nav").insertAdjacentHTML("beforeend",`<div class="grp">${group}</div>`);
+ }
+ const b=document.createElement("button");b.className="nav";b.role="tab";b.dataset.tab=id;b.innerHTML=icon(d)+"<span></span>";b.lastChild.textContent=name;b.ariaSelected=id=="profiles";
+ b.onclick=()=>{document.querySelectorAll(".nav").forEach(n=>n.ariaSelected=n==b);document.querySelectorAll("section").forEach(s=>s.classList.toggle("show",s.id==id));$("term").scrollTop=1e6};
+ $("nav").append(b);
+}
+
+let active=false,secs=0;
+setInterval(()=>{
+ if(active){secs++;$("since").textContent=new Date(secs*1000).toISOString().slice(11,19)}
+},1000);
+
+$("power").onclick=()=>post({type:"togglePower"});
+$("tune").onclick=()=>post({type:"autoTune"});
+$("swAutoStart").onclick=()=>post({type:"setAutoStart",value:$("swAutoStart").ariaChecked!=="true"});
+$("swAutoTuneNet").onclick=()=>post({type:"setAutoTuneNewNet",value:$("swAutoTuneNet").ariaChecked!=="true"});
+$("swDnsEnabled").onclick=()=>post({type:"setDnsEnabled",value:$("swDnsEnabled").ariaChecked!=="true"});
+$("swBlockQuic").onclick=()=>post({type:"setBlockQuic",value:$("swBlockQuic").ariaChecked!=="true"});
+$("swMinTray").onclick=()=>post({type:"setMinimizeToTray",value:$("swMinTray").ariaChecked!=="true"});
+$("btnUninstall").onclick=()=>post({type:"uninstall"});
+
+$("pick").onclick=()=>{
+ const m=$("menu");
+ if(!m.hidden){m.hidden=true;return}
+ m.innerHTML=`<div class="empty">Loading...</div>`;
+ m.hidden=false;
+ post({type:"getRunningApps"});
+};
+$("add").onclick=()=>post({type:"browseApp"});
+document.addEventListener("click",e=>{
+ if(!e.target.closest("#pick,#menu"))$("menu").hidden=true;
+ if(!e.target.closest(".dd"))closeAllDropdowns();
+});
+
+function submitDomain(){
+ const raw=$("domain").value.trim();
+ if(!raw)return;
+ post({type:"addDomain",value:raw});
+ $("domain").value="";
+}
+$("addsite").onclick=submitDomain;
+$("domain").onkeydown=e=>{if(e.key==="Enter")submitDomain()};
+$("clear").onclick=()=>{$("term").textContent=""};
+
+// Called by C# host to sync full state
+window.dpiboxUpdateState=s=>{
+ lang=s.language==="tr"?"tr":"en";
+ applyLang();
+ const wasActive=active;
+ active=!!s.running;
+ if(active&&!wasActive){
+  secs=0;
+  if(window.dpiboxTriggerDotWave)window.dpiboxTriggerDotWave();
+ }
+ if(window.dpiboxSyncBlobs)window.dpiboxSyncBlobs();
+ $("win").classList.toggle("on",active);
+ $("tune").classList.toggle("tuning",!!s.tuning);
+ $("plabel").textContent=active?T("btnStop"):T("btnStart");
+ if(s.tuning){
+  $("state").textContent=T("stTuning");
+  $("since").textContent=T("stTesting");
+  $("tlabel").textContent=T("stTuning");
+ }else{
+  $("state").textContent=active?T("stProt"):T("stOff");
+  if(!active)$("since").textContent=T("stNotProt");
+  $("tlabel").textContent=T("btnTune");
+ }
+ $("power").disabled=!!s.tuning;
+ $("tune").disabled=!!s.tuning;
+ $("btnMode").disabled=!!s.tuning;
+ $("btnTtl").disabled=!!s.tuning;
+ $("btnDns").disabled=!!s.tuning;
+
+ renderDropdown("ddMode","menuMode","valMode",MODE_OPTS,s.mode,"setMode");
+ renderDropdown("ddTtl","menuTtl","valTtl",TTL_OPTS,s.ttl,"setTtl");
+ renderDropdown("ddDns","menuDns","valDns",DNS_OPTS,s.dnsMode,"setDns");
+ renderDropdown("ddLang","menuLang","valLang",LANG_OPTS,lang,"setLanguage");
+ $("swAutoStart").ariaChecked=String(!!s.autoStart);
+ $("swAutoTuneNet").ariaChecked=String(!!s.autoTuneNewNet);
+ $("swDnsEnabled").ariaChecked=String(!!s.dnsEnabled);
+ $("swBlockQuic").ariaChecked=String(!!s.blockQuic);
+ $("swMinTray").ariaChecked=String(!!s.minimizeToTray);
+
+ // Render built-in profiles
+ const pl=$("profileList");
+ pl.innerHTML="";
+ for(const p of s.profiles||[]){
+  const isRoblox=p.id==="roblox",isDiscord=p.id==="discord";
+  const glyph=isRoblox?ROBLOX_SVG:isDiscord?DISCORD_SVG:(p.name||"P")[0].toUpperCase();
+  const tileCls=isRoblox?"tile big roblox":isDiscord?"tile big discord":"tile big";
+  const div=document.createElement("div");
+  div.className="profile";
+  div.innerHTML=`<span class="${tileCls}">${glyph}</span><span class="t"><b></b></span><button class="sw" role="switch" aria-checked="${p.enabled}"></button>`;
+  div.querySelector("b").textContent=p.name.split(" (")[0];
+  div.querySelector(".sw").onclick=()=>post({type:"toggleProfile",id:p.id,enabled:!p.enabled});
+  pl.append(div);
+ }
+
+ // Render custom apps
+ const al=$("applist");
+ al.innerHTML="";
+ if(!s.customApps||s.customApps.length===0){
+  al.innerHTML=`<div class="empty">${T("emptyApps")}</div>`;
+ }else{
+  for(const app of s.customApps){
+   const r=document.createElement("div");
+   r.className="row";
+   r.innerHTML=`<span class="tile">${EXE}</span><span class="t"><b></b></span><button class="quiet">${X}</button>`;
+   r.querySelector("b").textContent=app;
+   r.querySelector(".quiet").onclick=()=>post({type:"removeApp",value:app});
+   al.append(r);
+  }
+ }
+
+ // Render custom domains
+ const pills=$("pills");
+ pills.innerHTML="";
+ for(const dom of s.customDomains||[]){
+  const p=document.createElement("span");
+  p.className="pill glass";
+  p.textContent=dom;
+  const x=document.createElement("button");
+  x.className="quiet";
+  x.innerHTML=X;
+  x.onclick=()=>post({type:"removeDomain",value:dom});
+  p.append(x);
+  pills.append(p);
+ }
+};
+
+window.dpiboxUpdateStats=st=>{
+ $("nb").textContent=st.bypassed;
+ $("nd").textContent=st.dns;
+ $("nq").textContent=st.quic;
+ $("kb").textContent=st.extraFormatted;
+};
+
+window.dpiboxAppendLog=line=>{
+ const t=$("term");
+ const d=document.createElement("div");
+ d.className="line";
+ d.textContent=line;
+ if(line.includes("[DoH]")||line.includes("[DNS]"))d.classList.add("tag-doh");
+ else if(line.includes("[BYPASS]"))d.classList.add("tag-bypass");
+ else if(line.includes("[Oto-Ayar]"))d.classList.add("tag-tune");
+ t.append(d);
+ if(t.children.length>200)t.firstChild.remove();
+ t.scrollTop=1e6;
+};
+
+window.dpiboxRunningApps=list=>{
+ const m=$("menu");
+ m.innerHTML="";
+ if(!list||list.length===0){m.innerHTML=`<div class="empty">No apps found</div>`;return}
+ for(const name of list){
+  const b=document.createElement("button");
+  b.textContent=name;
+  b.onclick=()=>{post({type:"addApp",value:name});m.hidden=true};
+  m.append(b);
+ }
+};
+
+// Dot grid with bottom-left -> top-right Mexican wave pulse on Start (0% CPU when idle)
+(()=>{const c=$("dotwave"),ctx=c.getContext("2d");if(!ctx)return;
+let w=0,h=0,raf=0,waveStart=0;
+const step=20,dur=1250;
+function resize(){
+ const r=c.parentElement.getBoundingClientRect(),dpr=devicePixelRatio||1;
+ w=r.width;h=r.height;c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+ draw(0);
+}
+function draw(now){
+ ctx.clearRect(0,0,w,h);
+ const prog=waveStart?(now-waveStart)/dur:-1;
+ const activeWave=prog>=0&&prog<=1.35;
+ for(let y=10;y<h;y+=step){
+  for(let x=10;x<w;x+=step){
+   let rad=1.0,alpha=0.11,teal=0;
+   if(activeWave){
+    // Diagonal 0 at bottom-left (0, h) -> 1 at top-right (w, 0)
+    const diag=(x/w+(1-y/h))*0.5;
+    const dist=prog*1.3-diag;
+    if(dist>0&&dist<0.28){
+     const s=Math.sin((dist/0.28)*Math.PI);
+     rad=1.0+s*2.6;
+     alpha=0.11+s*0.55;
+     teal=s;
+    }
+   }
+   ctx.fillStyle=teal>0.02
+    ?`rgba(${Math.round(255-161*teal)},${Math.round(255-21*teal)},${Math.round(255-43*teal)},${alpha.toFixed(3)})`
+    :`rgba(255,255,255,${alpha.toFixed(3)})`;
+   ctx.beginPath();ctx.arc(x,y,rad,0,6.2832);ctx.fill();
+  }
+ }
+ if(activeWave){raf=requestAnimationFrame(draw)}
+ else{waveStart=0;raf=0}
+}
+window.dpiboxTriggerDotWave=()=>{
+ if(matchMedia("(prefers-reduced-motion:reduce)").matches)return;
+ waveStart=performance.now();
+ if(!raf)raf=requestAnimationFrame(draw);
+};
+addEventListener("resize",resize);
+resize();
+})();
+
+// Subtle liquid-glass WebGL background blobs (only animates while Start/Protected is active!)
+(()=>{const c=$("blobs"),g=c.getContext("webgl");if(!g)return;
+const sh=(t,src)=>{const o=g.createShader(t);g.shaderSource(o,src);g.compileShader(o);return o};
+const pr=g.createProgram();
+g.attachShader(pr,sh(g.VERTEX_SHADER,"attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}"));
+g.attachShader(pr,sh(g.FRAGMENT_SHADER,`precision mediump float;uniform float t;
+float ball(vec2 p,vec2 c,float r){vec2 d=p-c;return r*r/(dot(d,d)+1.);}
+float F(vec2 p){
+ p+=4.*vec2(sin(p.y*.025+t),cos(p.x*.022-t*.8));
+ float f=0.;
+ f+=ball(p,vec2(720.+18.*sin(t*.7),250.+30.*cos(t*.5)),62.);
+ f+=ball(p,vec2(665.+35.*cos(t*.6),330.+25.*sin(t*.9)),48.);
+ f+=ball(p,vec2(735.+20.*cos(t*.8),400.+35.*sin(t*.4)),52.);
+ f+=ball(p,vec2(610.+45.*sin(t*.45),440.+30.*cos(t*.7)),34.);
+ f+=ball(p,vec2(560.+30.*cos(t*.5),130.+22.*sin(t*.8)),17.);
+ return f;}
+float H(vec2 p){return sqrt(clamp(1.-1./max(F(p),.001),0.,1.));}
+void main(){
+ vec2 p=vec2(gl_FragCoord.x*2.,540.-gl_FragCoord.y*2.);
+ float f=F(p);float m=smoothstep(.96,1.04,f);
+ if(m<=0.){gl_FragColor=vec4(0);return;}
+ vec3 n=normalize(vec3((H(p-vec2(2,0))-H(p+vec2(2,0)))*9.,(H(p-vec2(0,2))-H(p+vec2(0,2)))*9.,1.));
+ float rim=pow(1.-n.z,1.3);
+ float w=n.x*1.3+n.y*.9+.35*sin(n.y*7.+t)+p.x*.002;
+ vec3 iri=mix(vec3(.08,.45,.5),vec3(.35,.92,.84),.5+.5*sin(w*3.));
+ float band=pow(.5+.5*sin(w*6.),6.);
+ float spec=pow(max(dot(n,normalize(vec3(-.5,-.7,.6))),0.),24.);
+ vec3 col=mix(vec3(.03,.13,.16),iri,clamp(rim*1.1+.15,0.,1.))+band*.18+spec*.6;
+ float a=clamp(.16+rim*.45+band*.08+spec*.5,0.,.65)*m;
+ gl_FragColor=vec4(min(col,1.)*a,a);}`));
+g.linkProgram(pr);if(!g.getProgramParameter(pr,g.LINK_STATUS))return;g.useProgram(pr);
+g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),g.STATIC_DRAW);
+g.enableVertexAttribArray(0);g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);
+const u=g.getUniformLocation(pr,"t"),still=matchMedia("(prefers-reduced-motion:reduce)").matches;
+let time=0,timer=0;
+const draw=()=>{g.uniform1f(u,time);g.drawArrays(g.TRIANGLES,0,3)};
+const run=()=>{clearInterval(timer);if(active&&!still&&!document.hidden&&document.hasFocus())timer=setInterval(()=>{time+=.012;draw()},50)};
+window.dpiboxSyncBlobs=run;
+addEventListener("focus",run);addEventListener("blur",()=>clearInterval(timer));addEventListener("pointerdown",run);document.addEventListener("visibilitychange",run);
+draw();run()})();
+
+post({type:"ready"});
+</script>
+</body>
+</html>
