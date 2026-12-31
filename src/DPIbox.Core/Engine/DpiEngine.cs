@@ -85,18 +85,21 @@ public sealed class DpiEngine : IDisposable
 
         // Narrow filter: only outbound TCP 443/80 with payload, outbound UDP 443 (QUIC),
         // and optionally DNS (both IPv4 & IPv6 UDP 53 for DoH, or IPv4 UDP 53 + redirect port for UDP redirect).
+        // Narrow filter: outbound TCP 443/80 + UDP 443 + DNS, PLUS inbound tcp.Rst on port 443 ONLY
+        // (so forged ISP DPI TCP RST packets for matched target IPs can be dropped cleanly).
+        bool isDohMode = config.DnsMode == DnsRedirectMode.CloudflareDoH || config.DnsMode == DnsRedirectMode.GoogleDoH;
         string filter;
         if (!config.EnableSelectiveDnsRedirect)
         {
-            filter = "outbound and ((tcp.DstPort == 443 and tcp.PayloadLength > 0) or (tcp.DstPort == 80 and tcp.PayloadLength > 0) or udp.DstPort == 443)";
+            filter = "(outbound and ((tcp.DstPort == 443 and tcp.PayloadLength > 0) or (tcp.DstPort == 80 and tcp.PayloadLength > 0) or udp.DstPort == 443)) or (inbound and ip and tcp.SrcPort == 443 and tcp.Rst)";
         }
-        else if (config.DnsMode == DnsRedirectMode.CloudflareDoH)
+        else if (isDohMode)
         {
-            filter = "outbound and ((tcp.DstPort == 443 and tcp.PayloadLength > 0) or (tcp.DstPort == 80 and tcp.PayloadLength > 0) or udp.DstPort == 443 or udp.DstPort == 53)";
+            filter = "(outbound and ((tcp.DstPort == 443 and tcp.PayloadLength > 0) or (tcp.DstPort == 80 and tcp.PayloadLength > 0) or udp.DstPort == 443 or udp.DstPort == 53)) or (inbound and ip and tcp.SrcPort == 443 and tcp.Rst)";
         }
         else
         {
-            filter = $"(outbound and ((tcp.DstPort == 443 and tcp.PayloadLength > 0) or (tcp.DstPort == 80 and tcp.PayloadLength > 0) or udp.DstPort == 443 or (ip and udp.DstPort == 53))) or (inbound and ip and udp.SrcPort == {_dnsRedirectPort})";
+            filter = $"(outbound and ((tcp.DstPort == 443 and tcp.PayloadLength > 0) or (tcp.DstPort == 80 and tcp.PayloadLength > 0) or udp.DstPort == 443 or (ip and udp.DstPort == 53))) or (inbound and ip and (udp.SrcPort == {_dnsRedirectPort} or (tcp.SrcPort == 443 and tcp.Rst)))";
         }
 
         _handle = WinDivertNative.Open(
@@ -141,7 +144,9 @@ public sealed class DpiEngine : IDisposable
             ? "DNS kapali"
             : config.DnsMode == DnsRedirectMode.CloudflareDoH
                 ? "Cloudflare DoH 1.1.1.1 (IPv4+IPv6, onbellekli)"
-                : $"UDP DNS {config.RedirectDnsIp}:{_dnsRedirectPort}";
+                : config.DnsMode == DnsRedirectMode.GoogleDoH
+                    ? "Google DoH 8.8.8.8 (IPv4+IPv6, onbellekli)"
+                    : $"UDP DNS {config.RedirectDnsIp}:{_dnsRedirectPort}";
         Log($"DPIbox motoru baslatildi (Secili hedefler + {dnsLabel}).");
         OnStateChanged?.Invoke(true);
     }
@@ -189,17 +194,36 @@ public sealed class DpiEngine : IDisposable
                 continue;
 
             var packetSpan = buffer.AsSpan(0, (int)recvLen);
-            if (!PacketParser.TryParseIpTransport(packetSpan, out var parsed) || parsed.PayloadLength <= 0)
+            if (!PacketParser.TryParseIpTransport(packetSpan, out var parsed))
             {
                 ReinjectRaw(buffer, recvLen, ref addr);
                 continue;
             }
 
-            // 0. Selective DNS (Cloudflare DoH for IPv4+IPv6 OR UDP redirect for IPv4)
+            // Drop forged inbound TCP RST packets from ISP DPI for matched target IPs (e.g. Superonline Istanbul)
+            if (!addr.Outbound && !parsed.IsIPv6 && parsed.Protocol == PacketParser.ProtoTcp &&
+                parsed.SrcPort == 443 && (parsed.TcpFlags & 0x04) != 0)
+            {
+                uint srcIp = BinaryPrimitives.ReadUInt32BigEndian(packetSpan.Slice(12, 4));
+                if (IsMatchedTargetIp(srcIp))
+                    continue; // Drop forged RST
+
+                ReinjectRaw(buffer, recvLen, ref addr);
+                continue;
+            }
+
+            if (parsed.PayloadLength <= 0)
+            {
+                ReinjectRaw(buffer, recvLen, ref addr);
+                continue;
+            }
+
+            // 0. Selective DNS (Cloudflare/Google DoH for IPv4+IPv6 OR UDP redirect for IPv4)
             if (parsed.Protocol == PacketParser.ProtoUdp && _config.EnableSelectiveDnsRedirect)
             {
-                // 0a. Cloudflare DoH mode (handles BOTH IPv4 and IPv6 DNS queries!)
-                if (_config.DnsMode == DnsRedirectMode.CloudflareDoH && addr.Outbound && parsed.DstPort == 53)
+                bool isDoh = _config.DnsMode == DnsRedirectMode.CloudflareDoH || _config.DnsMode == DnsRedirectMode.GoogleDoH;
+                // 0a. DoH mode (handles BOTH IPv4 and IPv6 DNS queries!)
+                if (isDoh && addr.Outbound && parsed.DstPort == 53)
                 {
                     var payload = packetSpan.Slice(parsed.PayloadOffset, parsed.PayloadLength);
                     if (DnsParser.TryExtractQuery(payload, out string qname, out ushort txId, out ushort qtype) &&
@@ -210,11 +234,15 @@ public sealed class DpiEngine : IDisposable
                         var origParsed = parsed;
                         var origAddr = addr;
                         var ct = _cts?.Token ?? CancellationToken.None;
+                        string dohUrl = _config.DnsMode == DnsRedirectMode.GoogleDoH
+                            ? "https://8.8.8.8/dns-query"
+                            : "https://1.1.1.1/dns-query";
+                        string dohTag = _config.DnsMode == DnsRedirectMode.GoogleDoH ? "8.8.8.8" : "1.1.1.1";
 
                         Interlocked.Increment(ref _redirectedDnsQueries);
                         _ = Task.Run(async () =>
                         {
-                            var respBytes = await _dohResolver.ResolveDoHAsync(rawQuery, qname, qtype, txId, ct).ConfigureAwait(false);
+                            var respBytes = await _dohResolver.ResolveDoHAsync(rawQuery, qname, qtype, txId, ct, dohUrl).ConfigureAwait(false);
                             if (respBytes == null || !_running)
                                 return;
 
@@ -230,15 +258,14 @@ public sealed class DpiEngine : IDisposable
 
                             var replyPkt = SelectiveDnsResolver.BuildInboundDnsReply(origPacketCopy, origParsed, respBytes);
                             var replyAddr = origAddr;
-                            // Flip Outbound -> Inbound (clear bit 17) and clear checksum-valid flags (bits 21-23)
                             replyAddr.Flags &= ~(1u << 17);
                             replyAddr.Flags &= ~((1u << 21) | (1u << 22) | (1u << 23));
                             WinDivertNative.HelperCalcChecksums(replyPkt, (uint)replyPkt.Length, ref replyAddr, (ulong)WinDivertChecksumFlags.All);
                             SendPacketSafe(replyPkt, (uint)replyPkt.Length, ref replyAddr);
                         }, ct);
 
-                        Log($"[DoH] {qname} -> 1.1.1.1");
-                        continue; // Do not forward poisoned query to ISP DNS
+                        Log($"[DoH] {qname} -> {dohTag}");
+                        continue;
                     }
 
                     ReinjectRaw(buffer, recvLen, ref addr);
@@ -246,7 +273,7 @@ public sealed class DpiEngine : IDisposable
                 }
 
                 // 0b. Classic UDP DNS Redirection (IPv4 UDP 53 <-> RedirectDnsIp:RedirectDnsPort)
-                if (_config.DnsMode != DnsRedirectMode.CloudflareDoH && !parsed.IsIPv6)
+                if (!isDoh && !parsed.IsIPv6)
                 {
                     if (!addr.Outbound && parsed.SrcPort == _dnsRedirectPort)
                     {
@@ -387,6 +414,62 @@ public sealed class DpiEngine : IDisposable
     private bool ApplyBypass(ReadOnlySpan<byte> originalPacket, in ParsedPacket parsed, int splitOffset, ref WinDivertAddress addr)
     {
         var mode = _config.Mode;
+
+        // RFC-compliant TLS Record Layer split (defeats inline TCP-reassembling DPIs like Superonline Istanbul)
+        if (mode == BypassMode.TlsRecordSplit &&
+            PacketSplitter.TryBuildTlsRecordSplitPackets(originalPacket, parsed, splitOffset, out var rec1, out var rec2))
+        {
+            var r1 = addr;
+            var r2 = addr;
+            WinDivertNative.HelperCalcChecksums(rec1, (uint)rec1.Length, ref r1, (ulong)WinDivertChecksumFlags.All);
+            WinDivertNative.HelperCalcChecksums(rec2, (uint)rec2.Length, ref r2, (ulong)WinDivertChecksumFlags.All);
+            WinDivertNative.Send(_handle, rec1, (uint)rec1.Length, out _, ref r1);
+            WinDivertNative.Send(_handle, rec2, (uint)rec2.Length, out _, ref r2);
+            Interlocked.Add(ref _extraOverheadBytes, parsed.PayloadOffset + 5);
+            return true;
+        }
+
+        // Superonline / strict ISP 3-way multi-split: 2x decoy TLS (WrongSeq + BadChecksum) + [0..2], [2..sniSplit], [sniSplit..end] sent out of order
+        if (mode == BypassMode.SuperonlineMultiSplit)
+        {
+            var fake = PacketSplitter.BuildFakePacket(originalPacket, parsed, _config.FakeTtl, useWrongSeq: true);
+            var fakeAddr = addr;
+            WinDivertNative.HelperCalcChecksums(fake, (uint)fake.Length, ref fakeAddr, (ulong)WinDivertChecksumFlags.All);
+            PacketSplitter.CorruptTcpChecksum(fake, parsed);
+            WinDivertNative.Send(_handle, fake, (uint)fake.Length, out _, ref fakeAddr);
+            WinDivertNative.Send(_handle, fake, (uint)fake.Length, out _, ref fakeAddr);
+            Interlocked.Add(ref _extraOverheadBytes, fake.Length * 2);
+
+            int firstCut = Math.Min(2, parsed.PayloadLength - 1);
+            if (!PacketSplitter.TrySplitTcpPacket(originalPacket, parsed, firstCut, out var seg1, out var rest))
+                return false;
+
+            int secondCutInRest = splitOffset - firstCut;
+            if (secondCutInRest > 1 && PacketParser.TryParseIpTransport(rest, out var restInfo) &&
+                secondCutInRest < restInfo.PayloadLength &&
+                PacketSplitter.TrySplitTcpPacket(rest, restInfo, secondCutInRest, out var seg2, out var seg3))
+            {
+                var a1 = addr; var a2 = addr; var a3 = addr;
+                WinDivertNative.HelperCalcChecksums(seg1, (uint)seg1.Length, ref a1, (ulong)WinDivertChecksumFlags.All);
+                WinDivertNative.HelperCalcChecksums(seg2, (uint)seg2.Length, ref a2, (ulong)WinDivertChecksumFlags.All);
+                WinDivertNative.HelperCalcChecksums(seg3, (uint)seg3.Length, ref a3, (ulong)WinDivertChecksumFlags.All);
+
+                // Out-of-order 3-segment delivery: seg3 -> seg1 -> seg2
+                WinDivertNative.Send(_handle, seg3, (uint)seg3.Length, out _, ref a3);
+                WinDivertNative.Send(_handle, seg1, (uint)seg1.Length, out _, ref a1);
+                WinDivertNative.Send(_handle, seg2, (uint)seg2.Length, out _, ref a2);
+                Interlocked.Add(ref _extraOverheadBytes, parsed.PayloadOffset * 2);
+                return true;
+            }
+
+            var b1 = addr; var b2 = addr;
+            WinDivertNative.HelperCalcChecksums(seg1, (uint)seg1.Length, ref b1, (ulong)WinDivertChecksumFlags.All);
+            WinDivertNative.HelperCalcChecksums(rest, (uint)rest.Length, ref b2, (ulong)WinDivertChecksumFlags.All);
+            WinDivertNative.Send(_handle, rest, (uint)rest.Length, out _, ref b2);
+            WinDivertNative.Send(_handle, seg1, (uint)seg1.Length, out _, ref b1);
+            Interlocked.Add(ref _extraOverheadBytes, parsed.PayloadOffset);
+            return true;
+        }
 
         // Split at byte 2 (right inside TLS record header / HTTP verb — proven GoodbyeDPI -e 2 technique)
         int effectiveSplit = Math.Min(2, parsed.PayloadLength - 1);

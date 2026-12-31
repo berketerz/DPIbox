@@ -71,6 +71,14 @@ ushort fakeIpId = BinaryPrimitives.ReadUInt16BigEndian(fakePkt.AsSpan(4, 2));
 Assert(fakeParsedOk && fakePkt[8] == 4 && fakeSniOk && fakeSni == "www.google.com" && fakeInfo.TcpSeq == unchecked(1000u - 10000u) && fakeIpId == 0x1233,
     $"Fake TLS WrongSeq packet valid (TTL=4, SNI='{fakeSni}', size={fakePkt.Length}B)");
 
+// 3c. TLS Record Layer split test (RFC multi-record ClientHello)
+bool tlsRecOk = PacketSplitter.TryBuildTlsRecordSplitPackets(tcpPacket, parsed, sniOffset, out var rec1, out var rec2);
+bool r1Ok = PacketParser.TryParseIpTransport(rec1, out var r1Info);
+bool r2Ok = PacketParser.TryParseIpTransport(rec2, out var r2Info);
+Assert(tlsRecOk && r1Ok && r2Ok && rec1[r1Info.PayloadOffset] == 0x16 && rec2[r2Info.PayloadOffset] == 0x16 &&
+       (rec1.Length + rec2.Length - tcpPacket.Length) == 45,
+       "TLS Record Split produces 2 valid 0x16 records with +45B total overhead");
+
 // 4. DNS Query & Response A-Record Parser test
 byte[] dnsQuery = BuildDnsQuery(txId: 0xBEEF, hostname: "gateway.discord.gg");
 bool dnsOk = DnsParser.TryExtractQuery(dnsQuery, out string qname, out ushort qTxId);

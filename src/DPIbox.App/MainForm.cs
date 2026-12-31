@@ -237,7 +237,7 @@ public sealed class MainForm : Form
 
                 case "setTtl":
                 {
-                    byte val = (byte)Math.Clamp(root.GetProperty("value").GetInt32(), 1, 15);
+                    byte val = (byte)Math.Clamp(root.GetProperty("value").GetInt32(), 1, 64);
                     _config.FakeTtl = val;
                     SaveCurrentNetworkPreset();
                     SaveAndApplyConfig();
@@ -259,6 +259,9 @@ public sealed class MainForm : Form
                             _config.DnsMode = DnsRedirectMode.OpenDnsUdp5353;
                             _config.RedirectDnsIp = "208.67.222.222";
                             _config.RedirectDnsPort = 5353;
+                            break;
+                        case 3:
+                            _config.DnsMode = DnsRedirectMode.GoogleDoH;
                             break;
                         default:
                             _config.DnsMode = DnsRedirectMode.CloudflareDoH;
@@ -520,11 +523,6 @@ public sealed class MainForm : Form
         if (ApplySavedPresetIfAvailable(netId))
         {
             OnEngineLog($"[{DateTime.Now:HH:mm:ss}] [Ag] Kayitli ayar yuklendi ({_config.Mode}, TTL={_config.FakeTtl}, {_config.DnsMode}).");
-        }
-        else if (_config.AutoTuneOnNewNetwork)
-        {
-            _ = RunAutoTuneAsync(netId);
-            return;
         }
 
         try

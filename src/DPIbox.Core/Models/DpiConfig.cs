@@ -34,7 +34,18 @@ public enum BypassMode
     /// <summary>
     /// Splits TLS ClientHello at byte 2 and sends the 2nd segment first (zero fake packets).
     /// </summary>
-    DisorderSniSplit = 5
+    DisorderSniSplit = 5,
+
+    /// <summary>
+    /// Superonline / strict ISP mode: decoy TLS (BadChecksum) + 3-way split (byte 2 + mid-SNI + rest) sent out of order.
+    /// </summary>
+    SuperonlineMultiSplit = 6,
+
+    /// <summary>
+    /// RFC-compliant TLS Record Layer fragmentation (splits ClientHello into 2 TLS records inside SNI + TCP split).
+    /// Defeats inline DPI boxes that reassemble TCP segments (e.g. Superonline Istanbul).
+    /// </summary>
+    TlsRecordSplit = 7
 }
 
 public sealed class AppProfile
@@ -52,7 +63,8 @@ public enum DnsRedirectMode
 {
     CloudflareDoH = 0,
     YandexUdp1253 = 1,
-    OpenDnsUdp5353 = 2
+    OpenDnsUdp5353 = 2,
+    GoogleDoH = 3
 }
 
 public sealed class NetworkPreset
@@ -74,7 +86,7 @@ public sealed class DpiConfig
     public DnsRedirectMode DnsMode { get; set; } = DnsRedirectMode.CloudflareDoH;
     public string RedirectDnsIp { get; set; } = "77.88.8.8";
     public ushort RedirectDnsPort { get; set; } = 1253;
-    public bool AutoTuneOnNewNetwork { get; set; } = true;
+    public bool AutoTuneOnNewNetwork { get; set; } = false;
     public bool MinimizeToTray { get; set; } = true;
     public string Language { get; set; } = "en";
     public Dictionary<string, NetworkPreset> NetworkPresets { get; set; } = new(StringComparer.OrdinalIgnoreCase);

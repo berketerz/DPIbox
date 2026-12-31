@@ -161,6 +161,85 @@ public static class PacketSplitter
     }
 
     /// <summary>
+    /// Splits a TLS ClientHello into TWO RFC-compliant TLS Handshake Records right at recordBodySplitOffset
+    /// (adding only 5 bytes of TLS record header) and emits two TCP segments so inline TCP-reassembling DPIs miss the SNI.
+    /// </summary>
+    public static bool TryBuildTlsRecordSplitPackets(
+        ReadOnlySpan<byte> originalPacket,
+        in ParsedPacket info,
+        int sniPayloadOffset,
+        out byte[] part1,
+        out byte[] part2)
+    {
+        part1 = Array.Empty<byte>();
+        part2 = Array.Empty<byte>();
+
+        if (info.Protocol != PacketParser.ProtoTcp || info.PayloadLength < 60)
+            return false;
+
+        var payload = originalPacket.Slice(info.PayloadOffset, info.PayloadLength);
+        if (payload[0] != 0x16 || payload[1] != 0x03)
+            return false;
+
+        ushort origRecLen = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(3, 2));
+        if (5 + origRecLen > payload.Length)
+            return false; // Already fragmented across multiple TCP segments
+
+        // Split inside the TLS record body (right inside SNI if known, otherwise at byte 2 of handshake)
+        int bodySplit = sniPayloadOffset > 7 && sniPayloadOffset < 5 + origRecLen - 2
+            ? (sniPayloadOffset - 5) + 2
+            : 2;
+
+        int rec1BodyLen = bodySplit;
+        int rec2BodyLen = origRecLen - bodySplit;
+        if (rec1BodyLen <= 0 || rec2BodyLen <= 0)
+            return false;
+
+        int headersLen = info.PayloadOffset;
+        int p1PayloadLen = 5 + rec1BodyLen;
+        int p2PayloadLen = 5 + rec2BodyLen;
+
+        part1 = new byte[headersLen + p1PayloadLen];
+        part2 = new byte[headersLen + p2PayloadLen];
+
+        originalPacket.Slice(0, headersLen).CopyTo(part1);
+        originalPacket.Slice(0, headersLen).CopyTo(part2);
+
+        // TLS Record 1 header + body
+        part1[headersLen + 0] = 0x16;
+        part1[headersLen + 1] = payload[1];
+        part1[headersLen + 2] = payload[2];
+        BinaryPrimitives.WriteUInt16BigEndian(part1.AsSpan(headersLen + 3, 2), (ushort)rec1BodyLen);
+        payload.Slice(5, rec1BodyLen).CopyTo(part1.AsSpan(headersLen + 5));
+
+        // TLS Record 2 header + body
+        part2[headersLen + 0] = 0x16;
+        part2[headersLen + 1] = payload[1];
+        part2[headersLen + 2] = payload[2];
+        BinaryPrimitives.WriteUInt16BigEndian(part2.AsSpan(headersLen + 3, 2), (ushort)rec2BodyLen);
+        payload.Slice(5 + rec1BodyLen, rec2BodyLen).CopyTo(part2.AsSpan(headersLen + 5));
+
+        if (!info.IsIPv6)
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(part1.AsSpan(2, 2), (ushort)part1.Length);
+            BinaryPrimitives.WriteUInt16BigEndian(part2.AsSpan(2, 2), (ushort)part2.Length);
+            ushort origId = BinaryPrimitives.ReadUInt16BigEndian(originalPacket.Slice(4, 2));
+            BinaryPrimitives.WriteUInt16BigEndian(part2.AsSpan(4, 2), unchecked((ushort)(origId + 1)));
+        }
+        else
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(part1.AsSpan(4, 2), (ushort)(part1.Length - 40));
+            BinaryPrimitives.WriteUInt16BigEndian(part2.AsSpan(4, 2), (ushort)(part2.Length - 40));
+        }
+
+        part1[info.IpHeaderLength + 13] = (byte)(info.TcpFlags & ~TcpFlagPsh);
+        uint nextSeq = unchecked(info.TcpSeq + (uint)p1PayloadLen);
+        BinaryPrimitives.WriteUInt32BigEndian(part2.AsSpan(info.IpHeaderLength + 4, 4), nextSeq);
+
+        return true;
+    }
+
+    /// <summary>
     /// Flips the TCP checksum bytes after WinDivertHelperCalcChecksums so NIC offload does not fix it
     /// and the destination server/CDN silently drops the fake packet.
     /// </summary>

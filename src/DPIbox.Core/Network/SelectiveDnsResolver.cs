@@ -32,7 +32,13 @@ public sealed class SelectiveDnsResolver : IDisposable
         };
     }
 
-    public async Task<byte[]?> ResolveDoHAsync(byte[] rawQuery, string qname, ushort qtype, ushort txId, CancellationToken ct = default)
+    public async Task<byte[]?> ResolveDoHAsync(
+        byte[] rawQuery,
+        string qname,
+        ushort qtype,
+        ushort txId,
+        CancellationToken ct = default,
+        string endpointUrl = "https://1.1.1.1/dns-query")
     {
         var key = (qname.ToLowerInvariant(), qtype);
         long now = Environment.TickCount64;
@@ -49,7 +55,7 @@ public sealed class SelectiveDnsResolver : IDisposable
             using var content = new ByteArrayContent(rawQuery);
             content.Headers.ContentType = new MediaTypeHeaderValue("application/dns-message");
 
-            using var req = new HttpRequestMessage(HttpMethod.Post, "https://1.1.1.1/dns-query")
+            using var req = new HttpRequestMessage(HttpMethod.Post, endpointUrl)
             {
                 Content = content
             };
