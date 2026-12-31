@@ -36,5 +36,15 @@
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
       <Link>WinDivert64.sys</Link>
     </None>
+    <None Include="..\..\native\x64\usque.exe" Condition="Exists('..\..\native\x64\usque.exe')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      <Link>usque.exe</Link>
+    </None>
+    <None Include="..\..\native\x64\wintun.dll" Condition="Exists('..\..\native\x64\wintun.dll')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      <Link>wintun.dll</Link>
+    </None>
   </ItemGroup>
 </Project>

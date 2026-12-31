@@ -25,17 +25,17 @@ public sealed class AutoTuneResult
 /// </summary>
 public static class AutoTuner
 {
-    // Fast, curated 15-candidate list (~3x faster scan, covers all major Turkish ISPs including Superonline Istanbul)
+    // Fast, curated 15-candidate list (first 4 are the most distinct techniques for fast bailout on strict inline DPI)
     public static readonly (BypassMode Mode, byte Ttl)[] Candidates =
     {
         (BypassMode.CleanSniSplit, 4),
         (BypassMode.TlsRecordSplit, 4),
-        (BypassMode.DisorderSniSplit, 4),
         (BypassMode.TurkeyBadChecksum, 4),
+        (BypassMode.SuperonlineMultiSplit, 3),
+        (BypassMode.DisorderSniSplit, 4),
         (BypassMode.TurkeyBadChecksum, 3),
         (BypassMode.TurkeyBadChecksum, 5),
         (BypassMode.TurkeyBadChecksum, 64),
-        (BypassMode.SuperonlineMultiSplit, 3),
         (BypassMode.SuperonlineMultiSplit, 5),
         (BypassMode.SuperonlineMultiSplit, 64),
         (BypassMode.TurkeyBadChecksumDisorder, 3),
@@ -49,25 +49,26 @@ public static class AutoTuner
         DpiEngine engine,
         DpiConfig config,
         Action<string>? onProgress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        FallbackTunnelManager? tunnel = null)
     {
         var probeHosts = PickProbeHosts(config);
         string primaryHost = probeHosts[0];
         onProgress?.Invoke($"[Oto-Ayar] Ag test ediliyor (hedefler: {string.Join(", ", probeHosts)})...");
 
-        // Step 1: Probe fastest working DNS (Cloudflare DoH -> Yandex UDP 1253 -> OpenDNS UDP 5353)
+        // Step 1: Probe fastest working DNS (Cloudflare DoH -> Google DoH -> Yandex UDP -> OpenDNS UDP)
         var (dnsMode, dnsIp, dnsPort) = await ProbeBestDnsAsync(primaryHost, onProgress, ct).ConfigureAwait(false);
         config.EnableSelectiveDnsRedirect = true;
         config.DnsMode = dnsMode;
         config.RedirectDnsIp = dnsIp;
         config.RedirectDnsPort = dnsPort;
 
-        // Restart engine with winning DNS so WinDivert filter matches the chosen DNS mode
+        if (tunnel != null && tunnel.IsRunning)
+            tunnel.Stop();
         if (engine.IsRunning)
             engine.Stop();
         engine.Start(config);
 
-        // Give WinDivert flow/network threads a brief moment to settle
         await Task.Delay(250, ct).ConfigureAwait(false);
 
         // Step 2: Resolve all probe hosts cleanly through the active DPIbox DNS
@@ -79,54 +80,156 @@ public static class AutoTuner
                 resolvedTargets.Add((h, ip));
         }
 
-        if (resolvedTargets.Count == 0)
+        if (resolvedTargets.Count > 0)
+            onProgress?.Invoke("[Oto-Ayar] Cozulen IP: " + string.Join(", ", resolvedTargets.Select(t => $"{t.Host}={t.Ip}")));
+
+        BypassMode bestMode = config.Mode;
+        byte bestTtl = config.FakeTtl;
+        int bestScore = 0;
+
+        // Step 3: Fast probe local DPI bypass candidates
+        if (resolvedTargets.Count > 0)
         {
-            onProgress?.Invoke($"[Oto-Ayar] DNS cozulemedi ({primaryHost}), varsayilan ayar korundu.");
+            int consecutiveAllTimeout = 0;
+            for (int cIdx = 0; cIdx < Candidates.Length; cIdx++)
+            {
+                var (mode, ttl) = Candidates[cIdx];
+                ct.ThrowIfCancellationRequested();
+
+                config.Mode = mode;
+                config.FakeTtl = ttl;
+                engine.UpdateConfig(config);
+
+                var tasks = resolvedTargets.Select(t => ProbeTlsHandshakeAsync(t.Ip, t.Host, timeoutMs: 850, ct)).ToArray();
+                var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+                int okCount = results.Count(r => r == "OK");
+
+                string detail = string.Join(", ", resolvedTargets.Select((t, i) => $"{t.Host}:{results[i]}"));
+                onProgress?.Invoke($"[Oto-Ayar] {mode} (TTL={ttl}) -> {detail}");
+
+                if (okCount > bestScore)
+                {
+                    bestScore = okCount;
+                    bestMode = mode;
+                    bestTtl = ttl;
+                }
+
+                if (okCount == resolvedTargets.Count)
+                {
+                    string summary = $"Bulundu: {mode}, TTL={ttl}, DNS={dnsMode} ({okCount}/{resolvedTargets.Count})";
+                    onProgress?.Invoke($"[Oto-Ayar] BASARILI! {summary}");
+                    return new AutoTuneResult
+                    {
+                        Success = true,
+                        Mode = mode,
+                        FakeTtl = ttl,
+                        DnsMode = dnsMode,
+                        RedirectDnsIp = dnsIp,
+                        RedirectDnsPort = dnsPort,
+                        Summary = summary
+                    };
+                }
+
+                if (okCount == 0)
+                    consecutiveAllTimeout++;
+                else
+                    consecutiveAllTimeout = 0;
+
+                // Fast bailout: if all 4 distinct local DPI techniques opened 0 targets, ISP uses strict inline DPI -> jump straight to WARP Tunnel
+                if (tunnel != null && cIdx == 3 && consecutiveAllTimeout == 4)
+                {
+                    onProgress?.Invoke("[Oto-Ayar] Yerel DPI engelleniyor, hizli yedek tunel testine geciliyor...");
+                    break;
+                }
+            }
+        }
+
+        // Step 4: If local DPI did not reach 100%, automatically test built-in WARP Native L3 Split-Tunnel (MASQUE then HTTP/2)
+        if (tunnel != null && resolvedTargets.Count > 0)
+        {
+            engine.Stop();
+            foreach (var (tunnelMode, useHttp2) in new[] { (BypassMode.FallbackWarpMasque, false), (BypassMode.FallbackWarpHttp2, true) })
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    tunnel.Stop();
+                    tunnel.Start(config, useHttp2);
+                    foreach (var (_, ip) in resolvedTargets)
+                    {
+                        var bytes = ip.GetAddressBytes();
+                        if (bytes.Length == 4)
+                            tunnel.AddHostRoute(BinaryPrimitives.ReadUInt32BigEndian(bytes));
+                    }
+                    await Task.Delay(900, ct).ConfigureAwait(false);
+
+                    var tasks = resolvedTargets.Select(t => ProbeTlsHandshakeAsync(t.Ip, t.Host, timeoutMs: 2400, ct)).ToArray();
+                    var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+                    int okCount = results.Count(r => r == "OK");
+
+                    string detail = string.Join(", ", resolvedTargets.Select((t, i) => $"{t.Host}:{results[i]}"));
+                    onProgress?.Invoke($"[Oto-Ayar] {tunnelMode} -> {detail}");
+
+                    if (okCount > bestScore)
+                    {
+                        bestScore = okCount;
+                        bestMode = tunnelMode;
+                        bestTtl = 4;
+                    }
+
+                    if (okCount == resolvedTargets.Count)
+                    {
+                        config.Mode = tunnelMode;
+                        engine.Start(config); // DNS-only live route injection
+                        string summary = $"Bulundu: {tunnelMode} ({okCount}/{resolvedTargets.Count})";
+                        onProgress?.Invoke($"[Oto-Ayar] BASARILI! {summary}");
+                        return new AutoTuneResult
+                        {
+                            Success = true,
+                            Mode = tunnelMode,
+                            FakeTtl = 4,
+                            DnsMode = dnsMode,
+                            RedirectDnsIp = dnsIp,
+                            RedirectDnsPort = dnsPort,
+                            Summary = summary
+                        };
+                    }
+                }
+                catch (Exception ex)
+                {
+                    onProgress?.Invoke($"[Oto-Ayar] {tunnelMode} baslatilamadi: {ex.Message}");
+                }
+            }
+            tunnel.Stop();
+        }
+
+        // Pick best-scoring partial match if any target succeeded
+        if (bestScore > 0)
+        {
+            string summary = $"En iyi secildi: {bestMode} (TTL={bestTtl}, {bestScore}/{resolvedTargets.Count})";
+            onProgress?.Invoke($"[Oto-Ayar] BASARILI! {summary}");
+            config.Mode = bestMode;
+            config.FakeTtl = bestTtl;
+            if (bestMode is BypassMode.FallbackWarpMasque or BypassMode.FallbackWarpHttp2 && tunnel != null)
+            {
+                tunnel.Start(config, bestMode == BypassMode.FallbackWarpHttp2);
+                engine.Start(config); // DNS-only live route injection
+            }
+            else
+            {
+                engine.Start(config);
+            }
+
             return new AutoTuneResult
             {
-                Success = false,
-                Mode = config.Mode,
-                FakeTtl = config.FakeTtl,
+                Success = true,
+                Mode = bestMode,
+                FakeTtl = bestTtl,
                 DnsMode = dnsMode,
                 RedirectDnsIp = dnsIp,
                 RedirectDnsPort = dnsPort,
-                Summary = "DNS cozumleme basarisiz oldu."
+                Summary = summary
             };
-        }
-
-        onProgress?.Invoke("[Oto-Ayar] Cozulen IP: " + string.Join(", ", resolvedTargets.Select(t => $"{t.Host}={t.Ip}")));
-
-        // Step 3: Fast probe DPI bypass candidates (1100ms timeout -> ~3x faster!)
-        foreach (var (mode, ttl) in Candidates)
-        {
-            ct.ThrowIfCancellationRequested();
-
-            config.Mode = mode;
-            config.FakeTtl = ttl;
-            engine.UpdateConfig(config);
-
-            var tasks = resolvedTargets.Select(t => ProbeTlsHandshakeAsync(t.Ip, t.Host, timeoutMs: 1100, ct)).ToArray();
-            var results = await Task.WhenAll(tasks).ConfigureAwait(false);
-            bool allOk = results.All(r => r == "OK");
-
-            string detail = string.Join(", ", resolvedTargets.Select((t, i) => $"{t.Host}:{results[i]}"));
-            onProgress?.Invoke($"[Oto-Ayar] {mode} (TTL={ttl}) -> {detail}");
-
-            if (allOk)
-            {
-                string summary = $"Bulundu: {mode}, TTL={ttl}, DNS={dnsMode}";
-                onProgress?.Invoke($"[Oto-Ayar] BASARILI! {summary}");
-                return new AutoTuneResult
-                {
-                    Success = true,
-                    Mode = mode,
-                    FakeTtl = ttl,
-                    DnsMode = dnsMode,
-                    RedirectDnsIp = dnsIp,
-                    RedirectDnsPort = dnsPort,
-                    Summary = summary
-                };
-            }
         }
 
         onProgress?.Invoke("[Oto-Ayar] Hicbir kombinasyon yanit vermedi (ag erisimi kontrol edin).");
@@ -149,15 +252,20 @@ public static class AutoTuner
         {
             if (!p.Enabled) continue;
             if (p.Id.Equals("roblox", StringComparison.OrdinalIgnoreCase))
-                hosts.Add("apis.roblox.com");
+                hosts.Add("www.roblox.com");
             else if (p.Id.Equals("discord", StringComparison.OrdinalIgnoreCase))
                 hosts.Add("discord.com");
             else if (p.Domains.Count > 0)
                 hosts.Add(p.Domains[0]);
         }
 
-        if (hosts.Count == 0 && config.CustomDomains.Count > 0)
-            hosts.Add(TargetMatcher.NormalizeDomain(config.CustomDomains[0]));
+        // Also include user's custom websites (up to 4 so Auto-Tune stays fast)
+        foreach (var customDom in config.CustomDomains.Take(4))
+        {
+            var clean = TargetMatcher.NormalizeDomain(customDom);
+            if (!string.IsNullOrEmpty(clean) && !hosts.Contains(clean, StringComparer.OrdinalIgnoreCase))
+                hosts.Add(clean);
+        }
 
         if (hosts.Count == 0)
             hosts.Add("discord.com");
@@ -285,11 +393,15 @@ public static class AutoTuner
                 return "RST";
             if (msg.Contains("EOF", StringComparison.OrdinalIgnoreCase) || msg.Contains("0 bytes", StringComparison.OrdinalIgnoreCase))
                 return "EOF";
+            if (ex is SocketException se)
+                return $"ERR({se.SocketErrorCode})";
+            if (ex.InnerException is SocketException ise)
+                return $"ERR({ise.SocketErrorCode})";
             return "ERR";
         }
     }
 
-    private static byte[] BuildMiniDnsQuery(string hostname)
+    internal static byte[] BuildMiniDnsQuery(string hostname)
     {
         using var ms = new MemoryStream();
         var hdr = new byte[12];

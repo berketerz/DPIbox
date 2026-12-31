@@ -13,7 +13,12 @@ namespace DPIbox.App;
 public sealed class MainForm : Form
 {
     private readonly DpiEngine _engine = new();
+    private readonly FallbackTunnelManager _tunnel = new();
     private DpiConfig _config;
+
+    private bool IsProtectionRunning => _engine.IsRunning || _tunnel.IsRunning;
+    private static bool IsFallbackTunnelMode(BypassMode mode) =>
+        mode is BypassMode.FallbackWarpMasque or BypassMode.FallbackWarpHttp2;
 
     private WebView2? _webView;
     private bool _webReady;
@@ -65,6 +70,8 @@ public sealed class MainForm : Form
 
         _engine.OnLog += OnEngineLog;
         _engine.OnStateChanged += OnEngineStateChangedSafe;
+        _engine.OnTargetIpv4Resolved += ip => _tunnel.AddHostRoute(ip);
+        _tunnel.OnLog += OnEngineLog;
 
         _statsTimer = new System.Windows.Forms.Timer { Interval = 1000 };
         _statsTimer.Tick += (_, _) => PushStatsToUi();
@@ -227,9 +234,14 @@ public sealed class MainForm : Form
                     int val = root.GetProperty("value").GetInt32();
                     if (Enum.IsDefined(typeof(BypassMode), val))
                     {
+                        bool wasRunning = IsProtectionRunning;
+                        bool wasTunnel = IsFallbackTunnelMode(_config.Mode);
                         _config.Mode = (BypassMode)val;
+                        bool nowTunnel = IsFallbackTunnelMode(_config.Mode);
                         SaveCurrentNetworkPreset();
                         SaveAndApplyConfig();
+                        if (wasRunning && (wasTunnel != nowTunnel || nowTunnel))
+                            RestartProtection();
                         PushFullStateToUi();
                     }
                     break;
@@ -442,7 +454,7 @@ public sealed class MainForm : Form
 
         var payload = new
         {
-            running = _engine.IsRunning,
+            running = IsProtectionRunning,
             tuning = _isAutoTuning,
             mode = (int)_config.Mode,
             ttl = (int)_config.FakeTtl,
@@ -466,12 +478,21 @@ public sealed class MainForm : Form
     {
         if (!_webReady || _webView?.CoreWebView2 == null || !Visible) return;
         var stats = _engine.GetStats();
+        long bypassed = stats.BypassedConnections;
+        long extraBytes = stats.ExtraOverheadBytes;
+        if (_tunnel.IsRunning)
+        {
+            var tun = _tunnel.GetStats();
+            bypassed += tun.RoutedTargets;
+            extraBytes += tun.BytesTransferred;
+        }
+
         var payload = new
         {
-            bypassed = stats.BypassedConnections,
+            bypassed,
             dns = stats.RedirectedDnsQueries,
             quic = stats.BlockedQuicPackets,
-            extraFormatted = FormatBytes(stats.ExtraOverheadBytes)
+            extraFormatted = FormatBytes(extraBytes)
         };
         string json = JsonSerializer.Serialize(payload);
         _webView.CoreWebView2.ExecuteScriptAsync($"window.dpiboxUpdateStats({json})");
@@ -504,9 +525,9 @@ public sealed class MainForm : Form
     {
         if (_isAutoTuning) return;
 
-        if (_engine.IsRunning)
+        if (IsProtectionRunning)
         {
-            _engine.Stop();
+            StopProtection();
             return;
         }
 
@@ -525,26 +546,58 @@ public sealed class MainForm : Form
             OnEngineLog($"[{DateTime.Now:HH:mm:ss}] [Ag] Kayitli ayar yuklendi ({_config.Mode}, TTL={_config.FakeTtl}, {_config.DnsMode}).");
         }
 
+        StartProtection();
+    }
+
+    private void StartProtection()
+    {
         try
         {
-            _engine.Start(_config);
+            if (IsFallbackTunnelMode(_config.Mode))
+            {
+                _engine.Stop();
+                _tunnel.Start(_config, useHttp2: _config.Mode == BypassMode.FallbackWarpHttp2);
+                _engine.Start(_config); // DNS-only live split-tunnel route injection
+                OnEngineStateChangedSafe(true);
+            }
+            else
+            {
+                _tunnel.Stop();
+                _engine.Start(_config);
+            }
         }
         catch (Exception ex)
         {
+            OnEngineStateChangedSafe(IsProtectionRunning);
             MessageBox.Show(ex.Message, "DPIbox Baslatma Hatasi", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+    }
+
+    private void StopProtection()
+    {
+        _tunnel.Stop();
+        _engine.Stop();
+        OnEngineStateChangedSafe(false);
+    }
+
+    private void RestartProtection()
+    {
+        if (!IsProtectionRunning) return;
+        StopProtection();
+        StartProtection();
     }
 
     private async Task RunAutoTuneAsync(string networkId)
     {
         if (_isAutoTuning) return;
         _isAutoTuning = true;
+        _tunnel.Stop();
         _trayIcon.Text = "DPIbox - Otomatik ayar...";
         PushFullStateToUi();
 
         try
         {
-            var result = await AutoTuner.RunAsync(_engine, _config, OnEngineLog);
+            var result = await AutoTuner.RunAsync(_engine, _config, OnEngineLog, CancellationToken.None, _tunnel);
 
             _config.Mode = result.Mode;
             _config.FakeTtl = result.FakeTtl;
@@ -566,7 +619,7 @@ public sealed class MainForm : Form
         finally
         {
             _isAutoTuning = false;
-            OnEngineStateChangedSafe(_engine.IsRunning);
+            OnEngineStateChangedSafe(IsProtectionRunning);
         }
     }
 
@@ -587,6 +640,7 @@ public sealed class MainForm : Form
     {
         ConfigStore.Save(_config);
         _engine.UpdateConfig(_config);
+        _tunnel.UpdateConfig(_config);
     }
 
     private void RestartEngineIfRunning()
@@ -680,6 +734,7 @@ public sealed class MainForm : Form
     private void ExitApplication()
     {
         _exiting = true;
+        _tunnel.Stop();
         _engine.Stop();
         _trayIcon.Visible = false;
         Close();
@@ -696,7 +751,9 @@ public sealed class MainForm : Form
         if (MessageBox.Show(this, msg, title, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             return;
 
-        // 1. Stop engine and remove auto-start task
+        // 1. Stop engine/tunnel and remove auto-start task
+        _tunnel.Stop();
+        FallbackTunnelManager.CleanupSystemPac();
         _engine.Stop();
         StartupManager.SetEnabled(false, out _);
 
@@ -731,7 +788,7 @@ public sealed class MainForm : Form
             {
                 "DPIbox.exe", "DPIbox.dll", "DPIbox.pdb", "DPIbox.deps.json", "DPIbox.runtimeconfig.json",
                 "DPIbox.Core.dll", "DPIbox.Core.pdb", "WinDivert.dll", "WinDivert64.sys",
-                "WebView2Loader.dll", "dpibox.config.json"
+                "WebView2Loader.dll", "usque.exe", "dpibox.config.json"
             };
             string delCmds = string.Join(" & ", ownFiles.Select(f => $"del /f /q \"{Path.Combine(baseDir, f)}\" 2>nul"));
             Process.Start(new ProcessStartInfo
@@ -778,6 +835,7 @@ public sealed class MainForm : Form
         _netChangeCts?.Dispose();
         _showWindowEvent.Set();
         _statsTimer.Stop();
+        _tunnel.Dispose();
         _engine.Dispose();
         _trayIcon.Dispose();
         _showWindowEvent.Dispose();

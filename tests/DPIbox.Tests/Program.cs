@@ -117,9 +117,17 @@ Assert(!matcher.Match("notepad.exe", "youtube.com").IsMatch, "Unrelated traffic 
 string netId = NetworkIdentity.GetCurrentNetworkId();
 Assert(!string.IsNullOrWhiteSpace(netId), $"NetworkIdentity returned non-empty id: '{netId}'");
 var probeHosts = AutoTuner.PickProbeHosts(cfg);
-Assert(probeHosts.Contains("apis.roblox.com") && probeHosts.Contains("discord.com"),
-    $"AutoTuner probe hosts include Roblox API + Discord: '{string.Join(", ", probeHosts)}'");
+Assert(probeHosts.Contains("www.roblox.com") && probeHosts.Contains("discord.com"),
+    $"AutoTuner probe hosts include Roblox + Discord: '{string.Join(", ", probeHosts)}'");
 Assert(AutoTuner.Candidates.Length >= 10, $"AutoTuner has {AutoTuner.Candidates.Length} ordered bypass candidates");
+
+// 7. Fallback Tunnel L3 split-tunnel ABI & anti-loop guard tests
+Assert(Marshal.SizeOf<FallbackTunnelManager.MIB_IPFORWARD_ROW2>() == 104,
+    "MIB_IPFORWARD_ROW2 struct size is exactly 104 bytes");
+Assert(FallbackTunnelManager.IsProtectedOrLoopIp(0x01010101u) && FallbackTunnelManager.IsProtectedOrLoopIp(0xA29FC602u),
+    "FallbackTunnelManager blocks DoH (1.1.1.1) and WARP endpoint (162.159.198.2) from looping into TUN");
+Assert(!FallbackTunnelManager.IsProtectedOrLoopIp(0xA29F88E8u) && !FallbackTunnelManager.IsProtectedOrLoopIp(0x80741503u),
+    "FallbackTunnelManager allows Discord (162.159.136.232) and Roblox (128.116.21.3) into split-TUN");
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

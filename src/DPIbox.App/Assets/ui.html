@@ -142,6 +142,8 @@ input[type=text]{flex:1;height:34px;border-radius:999px;padding:0 14px;outline-o
 .term .tag-doh{color:#5EEAD4;font-weight:600}
 .term .tag-bypass{color:#fff;font-weight:600}
 .term .tag-tune{color:#FCD34D;font-weight:600}
+.term .tag-ok{color:#4ADE80;font-weight:650}
+.term .tag-fail{color:#F87171;font-weight:600}
 .menu{position:absolute;right:0;top:38px;z-index:10;width:230px;max-height:260px;overflow:auto;border-radius:12px;padding:5px;background:#1B1B21f5;border:1px solid var(--line);box-shadow:var(--hi),0 16px 40px #000a}
 .menu button{display:block;width:100%;text-align:left;padding:6px 10px;border-radius:7px;font-size:12.5px}
 .menu button:hover{background:var(--line)}
@@ -214,7 +216,7 @@ footer{grid-column:1/-1;display:flex;align-items:center;gap:9px;padding:0 14px;b
   <div class="term" id="term"></div>
  </section>
 </main>
-<footer><span><span id="ftBypass">Bypassed</span>: <span id="nb">0</span></span>•<span>DNS: <span id="nd">0</span></span>•<span>QUIC: <span id="nq">0</span></span>•<span><span id="ftData">Extra Data</span>: <span id="kb">0 B</span></span><button class="gh-link" id="btnGithub" title="github.com/berketerz/DPIbox"><svg viewBox="0 0 24 24"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.95c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.76 0c2.19-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>berketerz · v1.2.2</button></footer>
+<footer><span><span id="ftBypass">Bypassed</span>: <span id="nb">0</span></span>•<span>DNS: <span id="nd">0</span></span>•<span>QUIC: <span id="nq">0</span></span>•<span><span id="ftData">Extra Data</span>: <span id="kb">0 B</span></span><button class="gh-link" id="btnGithub" title="github.com/berketerz/DPIbox"><svg viewBox="0 0 24 24"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.95c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.76 0c2.19-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>berketerz · v1.3.0</button></footer>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -224,7 +226,7 @@ const X=icon("M6 6l12 12M18 6L6 18"),EXE=icon("M4 5h16v14H4zM4 9h16"),CHK=icon("
 const ROBLOX_SVG=`<svg viewBox="0 0 24 24"><path d="M5.164 0L.16 18.928L18.836 24L23.84 5.072L5.164 0ZM14.086 14.374L9.622 13.194L10.802 8.73L15.266 9.91L14.086 14.374Z"/></svg>`;
 const DISCORD_SVG=`<svg viewBox="0 0 24 24"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>`;
 
-const MODE_OPTS=[[0,"WrongSeq + Split"],[1,"WrongSeq + Disorder"],[2,"BadChecksum + Split"],[3,"BadChecksum + Disorder"],[4,"Clean 2-Byte Split"],[5,"Disorder 2-Byte Split"],[6,"Superonline MultiSplit"],[7,"TLS Record Split"]];
+const MODE_OPTS=[[0,"WrongSeq + Split"],[1,"WrongSeq + Disorder"],[2,"BadChecksum + Split"],[3,"BadChecksum + Disorder"],[4,"Clean 2-Byte Split"],[5,"Disorder 2-Byte Split"],[6,"Superonline MultiSplit"],[7,"TLS Record Split"],[8,"WARP Tunnel (MASQUE)"],[9,"WARP Tunnel (HTTP/2)"]];
 const TTL_OPTS=[[2,"2"],[3,"3"],[4,"4"],[5,"5"],[6,"6"],[8,"8"],[10,"10"],[64,"64"]];
 const DNS_OPTS=[[0,"Cloudflare DoH 1.1.1.1"],[3,"Google DoH 8.8.8.8"],[1,"Yandex UDP 77.88.8.8"],[2,"OpenDNS UDP 5353"]];
 const LANG_OPTS=[["en","English"],["tr","Türkçe"]];
@@ -490,10 +492,28 @@ window.dpiboxAppendLog=line=>{
  const t=$("term");
  const d=document.createElement("div");
  d.className="line";
- d.textContent=line;
- if(line.includes("[DoH]")||line.includes("[DNS]"))d.classList.add("tag-doh");
- else if(line.includes("[BYPASS]"))d.classList.add("tag-bypass");
- else if(line.includes("[Oto-Ayar]"))d.classList.add("tag-tune");
+ if(line.includes("[Oto-Ayar]")&&line.includes(" -> ")){
+  const idx=line.indexOf(" -> ");
+  const prefix=document.createElement("span");
+  prefix.className="tag-tune";
+  prefix.textContent=line.slice(0,idx+4);
+  d.append(prefix);
+  const items=line.slice(idx+4).split(", ");
+  items.forEach((item,i)=>{
+   if(i>0)d.append(", ");
+   const sp=document.createElement("span");
+   sp.textContent=item;
+   sp.className=item.endsWith(":OK")?"tag-ok":"tag-fail";
+   d.append(sp);
+  });
+ }else{
+  d.textContent=line;
+  if(line.includes("BASARILI!"))d.classList.add("tag-ok");
+  else if(line.includes("Hicbir kombinasyon"))d.classList.add("tag-fail");
+  else if(line.includes("[DoH]")||line.includes("[DNS]"))d.classList.add("tag-doh");
+  else if(line.includes("[BYPASS]"))d.classList.add("tag-bypass");
+  else if(line.includes("[Oto-Ayar]"))d.classList.add("tag-tune");
+ }
  t.append(d);
  if(t.children.length>200)t.firstChild.remove();
  t.scrollTop=1e6;

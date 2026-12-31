@@ -44,6 +44,7 @@ public sealed class DpiEngine : IDisposable
 
     public event Action<string>? OnLog;
     public event Action<bool>? OnStateChanged;
+    public event Action<uint>? OnTargetIpv4Resolved;
 
     public EngineStats GetStats() => new()
     {
@@ -88,8 +89,15 @@ public sealed class DpiEngine : IDisposable
         // Narrow filter: outbound TCP 443/80 + UDP 443 + DNS, PLUS inbound tcp.Rst on port 443 ONLY
         // (so forged ISP DPI TCP RST packets for matched target IPs can be dropped cleanly).
         bool isDohMode = config.DnsMode == DnsRedirectMode.CloudflareDoH || config.DnsMode == DnsRedirectMode.GoogleDoH;
+        bool isTunnelDnsOnly = config.Mode is BypassMode.FallbackWarpMasque or BypassMode.FallbackWarpHttp2;
         string filter;
-        if (!config.EnableSelectiveDnsRedirect)
+        if (isTunnelDnsOnly)
+        {
+            filter = isDohMode
+                ? "outbound and udp.DstPort == 53"
+                : $"(outbound and ip and udp.DstPort == 53) or (inbound and ip and udp.SrcPort == {_dnsRedirectPort})";
+        }
+        else if (!config.EnableSelectiveDnsRedirect)
         {
             filter = "(outbound and ((tcp.DstPort == 443 and tcp.PayloadLength > 0) or (tcp.DstPort == 80 and tcp.PayloadLength > 0) or udp.DstPort == 443)) or (inbound and ip and tcp.SrcPort == 443 and tcp.Rst)";
         }
@@ -253,7 +261,10 @@ public sealed class DpiEngine : IDisposable
                                 if (_matchedTargetIps.Count > 4096)
                                     _matchedTargetIps.Clear();
                                 foreach (var ip in resolvedIps)
+                                {
                                     _matchedTargetIps[ip] = expiry;
+                                    OnTargetIpv4Resolved?.Invoke(ip);
+                                }
                             }
 
                             var replyPkt = SelectiveDnsResolver.BuildInboundDnsReply(origPacketCopy, origParsed, respBytes);
@@ -289,7 +300,10 @@ public sealed class DpiEngine : IDisposable
                                 if (_matchedTargetIps.Count > 4096)
                                     _matchedTargetIps.Clear();
                                 foreach (var resolvedIp in _scratchIps)
+                                {
                                     _matchedTargetIps[resolvedIp] = expiry;
+                                    OnTargetIpv4Resolved?.Invoke(resolvedIp);
+                                }
                             }
 
                             BinaryPrimitives.WriteUInt32BigEndian(buffer.AsSpan(12, 4), origDnsIp);

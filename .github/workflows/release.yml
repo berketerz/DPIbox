@@ -41,6 +41,17 @@ jobs:
             -p:DebugSymbols=false `
             -o publish/DPIbox-win-x64
 
+      - name: Build Windows Installer (DPIbox-Setup.exe)
+        shell: pwsh
+        run: |
+          $ver = "${{ github.ref_name }}" -replace '^v', ''
+          if ([string]::IsNullOrWhiteSpace($ver) -or $ver -eq 'main') { $ver = "1.3.0" }
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "/DMyAppVersion=$ver" "installer\DPIbox.iss"
+
       - name: Package portable ZIP
         shell: pwsh
         run: |
@@ -53,5 +64,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ github.ref_name }}"
-          $notes = "### DPIbox $tag (Windows x64)`n`n- **Hazir Uygulama (DPIbox-win-x64.zip):** Ekstra kurulum (.NET vb.) gerektirmez. Klasore cikarip DPIbox.exe dosyasina tiklamaniz yeterlidir.`n- **Kaynak Kodlari:** Asagidaki Source code (zip) baglantisindan tum proje ve kaynak kodlarini indirebilirsiniz."
-          gh release create $tag "DPIbox-win-x64.zip" --title "DPIbox $tag" --notes $notes
+          $notes = "### DPIbox $tag (Windows x64)`n`n- **Kurulum Dosyasi (DPIbox-Setup.exe - Onerilen):** Cift tiklayip ileri-ileri diyerek kurabilirsiniz. Ekstra .NET gerektirmez.`n- **Tasabilir ZIP (DPIbox-win-x64.zip):** Kurulumsuz kullanmak isteyenler icin.`n- **Kaynak Kodlari:** Asagidaki Source code (zip) baglantisindan tum kaynak kodlarina ulasabilirsiniz."
+          gh release create $tag "dist/DPIbox-Setup.exe" "DPIbox-win-x64.zip" --title "DPIbox $tag" --notes $notes

@@ -1,25 +1,24 @@
 # <img src="src/DPIbox.App/Assets/dpibox.png" alt="" width="28" /> DPIbox
 
-DPIbox, DPI engelini yalnızca seçtiğiniz uygulamalar ve siteler için aşan bir Windows aracıdır. VPN değildir, seçmediğiniz trafiğe dokunmaz.
+DPIbox, DPI engelini yalnızca seçtiğiniz uygulamalar ve siteler için aşan bir Windows aracıdır. Seçmediğiniz trafiğe dokunmaz.
 
-**[İndir (Windows x64)](https://github.com/berketerz/DPIbox/releases/latest/download/DPIbox-win-x64.zip)** · [Tüm sürümler](https://github.com/berketerz/DPIbox/releases)
+**[İndir — DPIbox Setup (Windows x64)](https://github.com/berketerz/DPIbox/releases/latest/download/DPIbox-Setup.exe)** · [Taşınabilir ZIP](https://github.com/berketerz/DPIbox/releases/latest/download/DPIbox-win-x64.zip) · [Tüm sürümler](https://github.com/berketerz/DPIbox/releases)
 
 ## Kurulum
 
-1. Zip dosyasını bir klasöre çıkarın. .NET kurmanız gerekmez.
-2. `DPIbox.exe` dosyasını yönetici olarak çalıştırın.
-3. **Başlat**'a basın.
+1. `DPIbox-Setup.exe` dosyasını indirip kurun. .NET kurmanız gerekmez.
+2. DPIbox'ı açıp **Akıllı Ayar**'a basın; bulunduğunuz ağ için en uygun yöntemi birkaç saniyede bulup kaydeder.
 
 ## Özellikler
 
-- Roblox (görsel CDN'leri dahil) ve Discord için hazır profiller vardır. Başka `.exe` dosyaları ve alan adları da ekleyebilirsiniz.
-- Otomatik ayar, bulunduğunuz ağda çalışan DNS, mod ve TTL değerlerini birkaç saniyede bulur ve o ağ için hatırlar.
-- İsterseniz Windows ile birlikte sistem tepsisinde açılır.
+- Roblox (oyun sunucuları ve görsel CDN'leri dahil) ve Discord (uygulama + ses) için hazır profiller vardır. Başka `.exe` dosyaları ve web siteleri de ekleyebilirsiniz.
+- **Akıllı Ayar**, bulunduğunuz ağda çalışan DNS, DPI bypass modu ve TTL değerini otomatik bulur; yerel DPI'ın tamamen engellendiği ağlarda (örn. Superonline İstanbul) yalnızca seçili hedefler için yerleşik Wintun L3 WARP yedek tüneline geçer.
+- İsterseniz Windows ile birlikte sistem tepsisinde sessizce açılır.
 - Arayüz Türkçe ve İngilizcedir.
 
 ## Mobil veri kullanımı
 
-Trafik uzak bir sunucudan geçmez. DPIbox yalnızca bağlantının başındaki TLS ClientHello paketini böler; bunun ek yükü yaklaşık 40–160 bayttır. DNS yanıtları (DoH) 120 saniye önbellekte tutulur.
+Yerel DPI modlarında trafik uzak bir sunucudan geçmez; yalnızca bağlantının başındaki TLS ClientHello paketi bölünür (~40–160 bayt ek yük). Yedek tünel modunda bile yalnızca seçtiğiniz uygulama ve siteler tünelden geçer; diğer tüm internet trafiğiniz doğrudan gider.
 
 ## Sorun giderme
 
@@ -29,7 +28,7 @@ Trafik uzak bir sunucudan geçmez. DPIbox yalnızca bağlantının başındaki T
 
 ## Kaldırma
 
-Ayarlar'daki kaldırma seçeneği, WinDivert servisi dahil uygulamayı temizler.
+Windows **Uygulamalar ve Özellikler** ekranından veya DPIbox Ayarlar menüsündeki kaldırma seçeneğinden WinDivert servisi dahil tamamen kaldırabilirsiniz.
 
 ## Kaynaktan derleme
 
@@ -42,4 +41,4 @@ dotnet tests/DPIbox.Tests/bin/Release/net10.0-windows/DPIbox.Tests.dll
 
 ## Teşekkür
 
-Paket yakalama için [WinDivert](https://github.com/basil00/WinDivert) (LGPLv3 / GPLv2) kullanılır.
+Paket yakalama için [WinDivert](https://github.com/basil00/WinDivert), sanal ağ adaptörü için [Wintun](https://www.wintun.net/) ve yedek MASQUE tüneli için [usque](https://github.com/Diniboy1123/usque) kullanılır.

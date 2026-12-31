@@ -45,7 +45,17 @@ public enum BypassMode
     /// RFC-compliant TLS Record Layer fragmentation (splits ClientHello into 2 TLS records inside SNI + TCP split).
     /// Defeats inline DPI boxes that reassemble TCP segments (e.g. Superonline Istanbul).
     /// </summary>
-    TlsRecordSplit = 7
+    TlsRecordSplit = 7,
+
+    /// <summary>
+    /// Built-in Cloudflare WARP MASQUE (HTTP/3) fallback tunnel routed ONLY for selected domains via local PAC.
+    /// </summary>
+    FallbackWarpMasque = 8,
+
+    /// <summary>
+    /// Built-in Cloudflare WARP MASQUE over HTTP/2 (TCP+TLS) fallback tunnel for strict ISPs that also block QUIC.
+    /// </summary>
+    FallbackWarpHttp2 = 9
 }
 
 public sealed class AppProfile
